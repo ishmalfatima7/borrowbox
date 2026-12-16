@@ -1,0 +1,29 @@
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth-server";
+import { getDashboardData } from "@/lib/queries";
+import { DashboardClient } from "@/components/DashboardClient";
+
+export const dynamic = "force-dynamic";
+
+export default async function DashboardPage() {
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect("/login?redirect=/dashboard");
+  }
+
+  const data = await getDashboardData(user.id);
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+      <DashboardClient
+        userName={user.name}
+        userDepartment={user.department}
+        userRollNumber={user.rollNumber}
+        stats={data.stats}
+        incomingBookings={data.incomingBookings}
+        myRentals={data.myRentals}
+        myListings={data.myListings}
+      />
+    </div>
+  );
+}

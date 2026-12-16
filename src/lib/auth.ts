@@ -1,0 +1,67 @@
+import { APIError, betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { db } from "@/db";
+import * as schema from "@/db/schema";
+import { UVAS_EMAIL_DOMAIN, UVAS_EMAIL_ERROR } from "./constants";
+
+const trustedOrigins = [
+  "http://localhost:3000",
+  ...(process.env.BETTER_AUTH_URL ? [process.env.BETTER_AUTH_URL] : []),
+  ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
+  "https://*.vercel.app",
+];
+
+export const auth = betterAuth({
+  secret: process.env.BETTER_AUTH_SECRET,
+  baseURL: process.env.BETTER_AUTH_URL || "http://localhost:3000",
+  trustedOrigins,
+  database: drizzleAdapter(db, {
+    provider: "pg",
+    schema,
+  }),
+  emailAndPassword: {
+    enabled: true,
+    minPasswordLength: 8,
+  },
+  user: {
+    additionalFields: {
+      rollNumber: {
+        type: "string",
+        required: true,
+        input: true,
+      },
+      department: {
+        type: "string",
+        required: true,
+        input: true,
+      },
+      isVerifiedStudent: {
+        type: "boolean",
+        required: false,
+        defaultValue: true,
+        input: true,
+      },
+    },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user) => {
+          const normalizedEmail = (user.email ?? "").trim().toLowerCase();
+          if (!normalizedEmail.endsWith(UVAS_EMAIL_DOMAIN)) {
+            throw new APIError("BAD_REQUEST", {
+              message: UVAS_EMAIL_ERROR,
+            });
+          }
+          return {
+            data: {
+              ...user,
+              email: normalizedEmail,
+              isVerifiedStudent: true,
+            },
+          };
+        },
+      },
+    },
+  },
+});
