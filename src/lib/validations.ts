@@ -120,6 +120,8 @@ export const createBookingSchema = z
 
 export const bookingActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("cancel") }),
+  z.object({ action: z.literal("report-return") }),
+  z.object({ action: z.literal("escalate-return") }),
   z.object({ action: z.literal("approve") }),
   z.object({
     action: z.literal("handover"),

@@ -24,9 +24,9 @@ export function Footer({ role }: { role?: "admin" | "student" }) {
           </nav>
           <nav aria-label="Rental policies" className="flex flex-col items-start">
             <h2 className="mb-1 text-sm font-bold">Campus rules</h2>
-            <Link href="/policy" className={link}>Rental &amp; Deposit Policy</Link>
-            <Link href="/policy" className={link}>Cancellations &amp; Late Returns</Link>
-            <Link href="/policy" className={link}>Campus Meetup Rules</Link>
+            <Link href="/policy#deposit" className={link}>Rental &amp; Deposit Policy</Link>
+            <Link href="/policy#cancellations" className={link}>Cancellations &amp; Late Returns</Link>
+            <Link href="/policy#meetup" className={link}>Campus Meetup Rules</Link>
           </nav>
         </div>
         <p className="mt-6 border-t pt-5 text-xs text-slate-500">© {new Date().getFullYear()} BorrowBox @ UVAS · Lahore Campus</p>

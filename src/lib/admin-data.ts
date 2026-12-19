@@ -1,3 +1,5 @@
+import { blocksRemoval } from "./booking";
+import { totals } from "./ledger";
 import { desc } from "drizzle-orm";
 import { db } from "@/db";
 import { adminAuditLogs, bookings, items, user } from "@/db/schema";
@@ -57,6 +59,7 @@ export interface AdminUserRow {
   role: string;
   isVerifiedStudent: boolean;
   isSuspended: boolean;
+  hasProtectedBooking: boolean;
   listingsCount: number;
   rentalsCount: number;
   createdAtPkt: string;
@@ -75,6 +78,7 @@ export interface AdminListingRow {
   ownerName: string;
   ownerEmail: string;
   ownerRollNumber: string;
+  hasProtectedBooking: boolean;
   bookingsCount: number;
   lastBookedDate: string | null;
   isDormant30d: boolean;
@@ -96,12 +100,9 @@ export interface AdminAuditRow {
 export interface AdminOverviewPayload {
   range: AdminRangeKey;
   todayPkt: string;
-  kpis: {
-    gmvPkr: number;
-    platformFeesPkr: number;
+  kpis: ReturnType<typeof totals> & {
     activeRentalsCount: number;
     pendingRequestsCount: number;
-    escrowHeldPkr: number;
   };
   attention: {
     openDisputesCount: number;
@@ -121,20 +122,12 @@ export interface AdminOverviewPayload {
     };
   };
   charts: {
-    byDay: Array<{ date: string; bookings: number; commissionPkr: number }>;
+    byDay: Array<{ date: string; earned: number; pending: number }>;
     byCategory: Array<{ name: string; count: number }>;
     byPickupPoint: Array<{ name: string; count: number }>;
     paymentMix: Array<{ name: string; value: number }>;
   };
-  monthlyFinancials: Array<{
-    month: string;
-    bookingsCount: number;
-    gmvPkr: number;
-    platformFeesPkr: number;
-    ownerPayoutsPkr: number;
-    depositsHeldPkr: number;
-    depositsReleasedPkr: number;
-  }>;
+  monthlyFinancials: Array<ReturnType<typeof totals> & { month: string; bookingsCount: number }>;
   bookings: AdminBookingRow[];
   users: AdminUserRow[];
   listings: AdminListingRow[];
@@ -171,8 +164,7 @@ export async function getAdminOverviewData(
     db
       .select()
       .from(adminAuditLogs)
-      .orderBy(desc(adminAuditLogs.createdAt))
-      .limit(150),
+      .orderBy(desc(adminAuditLogs.createdAt)),
   ]);
 
   const userMap = new Map(allUsers.map((u) => [u.id, u]));
@@ -246,26 +238,20 @@ export async function getAdminOverviewData(
     isInRange(b.createdAtDatePkt, range, todayPkt)
   );
 
-  // Financial KPIs consider confirmed/active/returned/disputed volume (exclude requested/declined from GMV/Fees)
-  const revenueBookings = scopedBookings.filter((b) =>
-    ["approved", "active", "returned", "disputed"].includes(b.status)
-  );
+  const protectedItems = new Set<string>();
+  const protectedUsers = new Set<string>();
+  for (const b of mappedBookings.filter(blocksRemoval)) {
+    protectedItems.add(b.itemId);
+    protectedUsers.add(b.ownerId);
+    protectedUsers.add(b.renterId);
+  }
 
-  const gmvPkr = revenueBookings.reduce((s, b) => s + b.subtotalPkr, 0);
-  const platformFeesPkr = revenueBookings.reduce(
-    (s, b) => s + b.commissionPkr,
-    0
-  );
   const activeRentalsCount = scopedBookings.filter(
     (b) => b.status === "active"
   ).length;
   const pendingRequestsCount = scopedBookings.filter(
     (b) => b.status === "requested"
   ).length;
-  const escrowHeldPkr = scopedBookings
-    .filter((b) => b.depositStatus === "held")
-    .reduce((s, b) => s + b.depositPkr, 0);
-
   // Listings mapped
   const mappedListings: AdminListingRow[] = allItems.map((it) => {
     const owner = userMap.get(it.ownerId);
@@ -289,6 +275,7 @@ export async function getAdminOverviewData(
       ownerName: owner?.name ?? "Unknown",
       ownerEmail: owner?.email ?? "",
       ownerRollNumber: owner?.rollNumber ?? "",
+      hasProtectedBooking: protectedItems.has(it.id),
       bookingsCount: bookingsPerItem.get(it.id) ?? 0,
       lastBookedDate: lastBooked,
       isDormant30d,
@@ -319,7 +306,7 @@ export async function getAdminOverviewData(
 
   const renterCounts = new Map<string, number>();
   for (const b of scopedBookings) {
-    if (b.status !== "declined") {
+    if (b.status !== "declined" && b.status !== "cancelled") {
       renterCounts.set(b.renterId, (renterCounts.get(b.renterId) ?? 0) + 1);
     }
   }
@@ -337,26 +324,17 @@ export async function getAdminOverviewData(
     returned: scopedBookings.filter((b) => b.status === "returned").length,
   };
 
-  // Chart 1: By Day
-  const dayMap = new Map<
-    string,
-    { date: string; bookings: number; commissionPkr: number }
-  >();
+  // Range selection scopes requests, just like the ledger. Recognize earnings on return.
+  const dayMap = new Map<string, { date: string; earned: number; pending: number }>();
   for (const b of scopedBookings) {
-    const existing = dayMap.get(b.createdAtDatePkt) ?? {
-      date: b.createdAtDatePkt,
-      bookings: 0,
-      commissionPkr: 0,
-    };
-    existing.bookings += 1;
-    if (["approved", "active", "returned", "disputed"].includes(b.status)) {
-      existing.commissionPkr += b.commissionPkr;
-    }
-    dayMap.set(b.createdAtDatePkt, existing);
+    const earned = b.status === "returned";
+    if (!earned && b.status !== "approved" && b.status !== "active") continue;
+    const date = earned && b.returnedAt ? b.returnedAt.slice(0, 10) : b.createdAtDatePkt;
+    const point = dayMap.get(date) ?? { date, earned: 0, pending: 0 };
+    point[earned ? "earned" : "pending"] += b.commissionPkr;
+    dayMap.set(date, point);
   }
-  const byDay = Array.from(dayMap.values()).sort((a, b) =>
-    a.date.localeCompare(b.date)
-  );
+  const byDay = [...dayMap.values()].sort((a, b) => a.date.localeCompare(b.date));
 
   // Chart 2: By Category & By Pickup Point
   const catMap = new Map<string, number>();
@@ -389,43 +367,17 @@ export async function getAdminOverviewData(
     value,
   }));
 
-  // Monthly Financial Summary (always across all bookings for full ledger export)
-  const monthMap = new Map<
-    string,
-    {
-      month: string;
-      bookingsCount: number;
-      gmvPkr: number;
-      platformFeesPkr: number;
-      ownerPayoutsPkr: number;
-      depositsHeldPkr: number;
-      depositsReleasedPkr: number;
-    }
-  >();
-  for (const b of mappedBookings) {
-    const month = b.createdAtDatePkt.slice(0, 7); // YYYY-MM
-    const row = monthMap.get(month) ?? {
-      month,
-      bookingsCount: 0,
-      gmvPkr: 0,
-      platformFeesPkr: 0,
-      ownerPayoutsPkr: 0,
-      depositsHeldPkr: 0,
-      depositsReleasedPkr: 0,
-    };
-    row.bookingsCount += 1;
-    if (["approved", "active", "returned", "disputed"].includes(b.status)) {
-      row.gmvPkr += b.subtotalPkr;
-      row.platformFeesPkr += b.commissionPkr;
-      row.ownerPayoutsPkr += b.ownerPayoutPkr;
-    }
-    if (b.depositStatus === "held") row.depositsHeldPkr += b.depositPkr;
-    if (b.depositStatus === "released") row.depositsReleasedPkr += b.depositPkr;
-    monthMap.set(month, row);
+  // Monthly ledger follows the same request-month scope as the date range filter.
+  const months = new Map<string, AdminBookingRow[]>();
+  for (const booking of mappedBookings) {
+    const month = booking.createdAtDatePkt.slice(0, 7);
+    const rows = months.get(month) ?? [];
+    rows.push(booking);
+    months.set(month, rows);
   }
-  const monthlyFinancials = Array.from(monthMap.values()).sort((a, b) =>
-    b.month.localeCompare(a.month)
-  );
+  const monthlyFinancials = [...months].map(([month, rows]) => ({
+    month, bookingsCount: rows.length, ...totals(rows),
+  })).sort((a, b) => b.month.localeCompare(a.month));
 
   // Users mapped
   const mappedUsers: AdminUserRow[] = allUsers.map((u) => ({
@@ -437,6 +389,7 @@ export async function getAdminOverviewData(
     role: u.role,
     isVerifiedStudent: u.isVerifiedStudent,
     isSuspended: u.isSuspended,
+    hasProtectedBooking: protectedUsers.has(u.id),
     listingsCount: listingsPerUser.get(u.id) ?? 0,
     rentalsCount: bookingsPerUser.get(u.id) ?? 0,
     createdAtPkt: formatKarachiIso(u.createdAt),
@@ -462,11 +415,9 @@ export async function getAdminOverviewData(
     range,
     todayPkt,
     kpis: {
-      gmvPkr,
-      platformFeesPkr,
+      ...totals(scopedBookings),
       activeRentalsCount,
       pendingRequestsCount,
-      escrowHeldPkr,
     },
     attention: {
       openDisputesCount,

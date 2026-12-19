@@ -1,6 +1,6 @@
 export type CsvCell = string | number | boolean | null | undefined;
 
-const FORMULA_PREFIX_RE = /^[=+\-@]/;
+const FORMULA_PREFIX_RE = /^\s*[=+\-@]/;
 
 function formatCsvCell(cell: CsvCell): string {
   if (cell === null || cell === undefined) {

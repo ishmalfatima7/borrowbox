@@ -1,5 +1,8 @@
 "use client";
 
+import { ConfirmAction } from "./ConfirmAction";
+import { Contact, BookingProgress, RentalActions } from "./BookingProgress";
+import { blocksRemoval, bookingRef, depositLabel, formatDay } from "@/lib/booking";
 import Image from "next/image";
 import { useState } from "react";
 import Link from "next/link";
@@ -81,6 +84,8 @@ export function DashboardClient({
       ? "rentals"
       : "incoming"
   );
+  const [deleteTarget, setDeleteTarget] = useState<ItemRecord | null>(null);
+  const lockedItems = new Set(incomingBookings.filter(blocksRemoval).map(row => row.itemId));
   const [busyId, setBusyId] = useState<string | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
 
@@ -220,9 +225,7 @@ export function DashboardClient({
   }
 
   async function handleDeleteItem(item: ItemRecord) {
-    if (!window.confirm(`Delete "${item.title}"? This cannot be undone.`)) {
-      return;
-    }
+    setDeleteTarget(null);
     setBannerError(null);
     setBusyId(item.id);
     try {
@@ -242,6 +245,12 @@ export function DashboardClient({
 
   return (
     <div className="space-y-8">
+      {deleteTarget && (
+        <ConfirmAction title="Delete listing?" action="Delete listing"
+          message={`Permanently delete "${deleteTarget.title}" and its booking and review history? This cannot be undone.`}
+          busy={busyId === deleteTarget.id} onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => handleDeleteItem(deleteTarget)} />
+      )}
       {!isVerified && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
           <p>Verify your UVAS email to list equipment, upload photos and request rentals.</p>
@@ -263,10 +272,10 @@ export function DashboardClient({
         </div>
         <Link
           href="/list-item"
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800"
+          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-emerald-700 px-4 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50"
         >
           <Plus className="h-4 w-4" />
-          List New Gear
+          List an Item
         </Link>
       </div>
 
@@ -304,20 +313,20 @@ export function DashboardClient({
             {formatPkr(stats.netEarningsPkr)}
           </p>
           <p className="mt-0.5 text-[11px] text-emerald-700">
-            After 12% platform fee
+            After 12% owner commission
           </p>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Gross & Platform Fee</span>
+            <span>Gross Rental Revenue</span>
             <TrendingUp className="h-4 w-4 text-slate-600" />
           </div>
           <p className="mt-2 text-lg font-extrabold text-slate-900">
             {formatPkr(stats.grossVolumePkr)}
           </p>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            12% Fee: {formatPkr(stats.platformFeePkr)}
+            12% owner commission: {formatPkr(stats.platformFeePkr)}
           </p>
         </div>
 
@@ -366,7 +375,7 @@ export function DashboardClient({
                 : "border-transparent text-slate-500 hover:text-slate-800"
             }`}
           >
-            Incoming Requests ({incomingBookings.length})
+            Incoming Bookings ({incomingBookings.length})
           </button>
           <button
             type="button"
@@ -393,7 +402,7 @@ export function DashboardClient({
         </nav>
       </div>
 
-      {/* Tab 1: Incoming Requests (As Owner) */}
+      {/* Tab 1: Incoming Bookings (As Owner) */}
       {activeTab === "incoming" && (
         <div className="space-y-4">
           {incomingBookings.length === 0 ? (
@@ -428,9 +437,10 @@ export function DashboardClient({
                         "bg-slate-100 text-slate-700 border-slate-200"
                       }`}
                     >
-                      Deposit: {b.depositStatus}
+                      Deposit: {depositLabel(b)}
                     </span>
                     <span className="text-xs text-slate-500">
+                      <strong className="mr-2 whitespace-nowrap">{bookingRef(b.id)}</strong>
                       {b.paymentMethod}
                       {b.paymentReference ? ` • Ref: ${b.paymentReference}` : ""}
                     </span>
@@ -455,7 +465,7 @@ export function DashboardClient({
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
                     <span className="inline-flex items-center gap-1">
                       <Calendar className="h-3.5 w-3.5 text-emerald-600" />
-                      {b.startDate} → {b.endDate} ({b.daysCount}{" "}
+                      {formatDay(b.startDate)} → {formatDay(b.endDate)} ({b.daysCount}{" "}
                       {b.daysCount === 1 ? "day" : "days"})
                     </span>
                     <span className="inline-flex items-center gap-1">
@@ -464,6 +474,9 @@ export function DashboardClient({
                     </span>
                   </div>
 
+                  <Contact email={b.peerEmail} />
+                  {b.paymentStatus === "paid_simulated" && <p className="text-xs text-emerald-800">Rental payment recorded · Demo</p>}
+                  {b.returnReportedAt && <p className="text-xs font-semibold text-amber-800">Renter reported a handback. Inspect within 24 hours.</p>}
                   <ReceiptLink url={b.paymentReceiptUrl} />
                   {b.disputeNote && (
                     <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-800">
@@ -475,7 +488,7 @@ export function DashboardClient({
                 <div className="flex flex-col items-start gap-3 border-t border-slate-100 pt-4 lg:items-end lg:border-t-0 lg:pt-0">
                   <div className="text-left lg:text-right">
                     <p className="text-xs text-slate-500">
-                      Gross {formatPkr(b.subtotalPkr)} − 12% Fee{" "}
+                      Gross {formatPkr(b.subtotalPkr)} − 12% owner commission{" "}
                       {formatPkr(b.commissionPkr)}
                     </p>
                     <p className="text-base font-extrabold text-emerald-800">
@@ -524,6 +537,7 @@ export function DashboardClient({
                         const pickupPin = new FormData(event.currentTarget).get("pickupPin");
                         handleBookingAction(b.id, { action: "handover", pickupPin });
                       }}>
+                        <p className="w-full text-xs text-slate-600">A valid PIN records the simulated rental payment and holds the deposit.</p>
                         <label className="text-xs font-semibold text-slate-700">Meetup PIN
                           <input name="pickupPin" required pattern="[0-9]{4}" inputMode="numeric"
                             autoComplete="off" maxLength={4} placeholder="••••"
@@ -586,10 +600,7 @@ export function DashboardClient({
                     )}
 
                     {b.status === "returned" && b.hasReviewed && (
-                      <span className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                        Renter Rated
-                      </span>
+                      <span className="text-xs text-slate-500">You rated {b.peerName} ★{b.ratingGiven}</span>
                     )}
                   </div>
                 </div>
@@ -637,13 +648,9 @@ export function DashboardClient({
                         "bg-slate-100 text-slate-700 border-slate-200"
                       }`}
                     >
-                      Deposit: {r.depositStatus}
+                      Deposit: {depositLabel(r)}
                     </span>
-                    {["requested", "approved", "active", "returned"].includes(r.status) && (
-                      <span className="hidden text-xs text-slate-500 sm:inline">
-                        Requested → Approved → Active → Returned
-                      </span>
-                    )}
+                    <span className="whitespace-nowrap text-xs font-semibold text-slate-600">{bookingRef(r.id)}</span>
                   </div>
 
                   <div>
@@ -665,7 +672,7 @@ export function DashboardClient({
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
                     <span className="inline-flex items-center gap-1">
                       <Calendar className="h-3.5 w-3.5 text-emerald-600" />
-                      {r.startDate} → {r.endDate} ({r.daysCount}{" "}
+                      {formatDay(r.startDate)} → {formatDay(r.endDate)} ({r.daysCount}{" "}
                       {r.daysCount === 1 ? "day" : "days"})
                     </span>
                     <span className="inline-flex items-center gap-1">
@@ -678,6 +685,9 @@ export function DashboardClient({
                     </span>
                   </div>
 
+                  <Contact email={r.peerEmail} />
+                  <BookingProgress status={r.status} />
+                  {r.paymentStatus === "paid_simulated" && <p className="text-xs text-emerald-800">Rental payment recorded · Demo</p>}
                   <ReceiptLink url={r.paymentReceiptUrl} />
                   {r.status === "approved" && r.pickupPin && (
                     <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950">
@@ -686,13 +696,8 @@ export function DashboardClient({
                       Share this 4-digit PIN with the owner at {r.pickupPoint} to start your rental.
                     </div>
                   )}
-                  {r.status === "requested" && (
-                    <button type="button" disabled={busyId === r.id}
-                      onClick={() => handleBookingAction(r.id, { action: "cancel" })}
-                      className="block rounded-xl border border-rose-200 px-4 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-50">
-                      Cancel request
-                    </button>
-                  )}
+                  <RentalActions status={r.status} startDate={r.startDate} reported={r.returnReportedAt}
+                    busy={busyId === r.id} onAction={action => handleBookingAction(r.id, { action })} />
                   {r.disputeNote && (
                     <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-800">
                       <strong>Dispute Note:</strong> {r.disputeNote}
@@ -734,10 +739,7 @@ export function DashboardClient({
                   )}
 
                   {r.status === "returned" && r.hasReviewed && (
-                    <span className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                      Owner Rated
-                    </span>
+                    <span className="text-xs text-slate-500">You rated {r.peerName} ★{r.ratingGiven}</span>
                   )}
                 </div>
               </div>
@@ -762,13 +764,13 @@ export function DashboardClient({
               </Link>
             </div>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="w-full space-y-4">
               {myListings.map((item) => (
                 <div
                   key={item.id}
-                  className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row"
+                  className="flex w-full flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:flex-row lg:items-center"
                 >
-                  <div className="flex gap-4">
+                  <div className="flex min-w-0 gap-4">
                     <Image
                       width={112}
                       height={96}
@@ -796,7 +798,7 @@ export function DashboardClient({
                       </div>
                       <Link
                         href={`/items/${item.id}`}
-                        className="block truncate text-sm font-bold text-slate-900 hover:text-emerald-700"
+                        className="block break-words text-sm font-bold text-slate-900 hover:text-emerald-700"
                       >
                         {item.title}
                       </Link>
@@ -807,10 +809,13 @@ export function DashboardClient({
                       <p className="truncate text-xs text-slate-500">
                         {item.campusPickupPoint}
                       </p>
+                      {lockedItems.has(item.id) && (
+                        <p className="text-xs text-amber-800">Deletion is blocked until the approved or active booking or open dispute is resolved.</p>
+                      )}
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-end sm:justify-center">
+                  <div className="flex shrink-0 flex-wrap items-center gap-2 lg:flex-nowrap">
                     <Link
                       href={`/items/${item.id}/edit`}
                       className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
@@ -838,8 +843,9 @@ export function DashboardClient({
                     </button>
                     <button
                       type="button"
-                      disabled={busyId === item.id}
-                      onClick={() => handleDeleteItem(item)}
+                      disabled={busyId === item.id || lockedItems.has(item.id)}
+                      title={lockedItems.has(item.id) ? "Finish the protected booking first." : "Delete listing"}
+                      onClick={() => setDeleteTarget(item)}
                       className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
                     >
                       <Trash2 className="h-3.5 w-3.5" />

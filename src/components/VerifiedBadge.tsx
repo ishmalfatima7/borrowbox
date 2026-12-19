@@ -14,7 +14,7 @@ export function VerifiedBadge({ department, compact = false }: VerifiedBadgeProp
       title={`Verified UVAS Student • ${department}`}
     >
       <ShieldCheck className={compact ? "h-3 w-3 shrink-0 text-emerald-600" : "h-3.5 w-3.5 shrink-0 text-emerald-600"} />
-      <span className="truncate max-w-[210px]">
+      <span>
         Verified UVAS Student • {department}
       </span>
     </span>

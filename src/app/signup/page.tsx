@@ -162,7 +162,7 @@ export default function SignUpPage() {
                 required
                 value={rollNumber}
                 onChange={(e) => setRollNumber(e.target.value)}
-                placeholder="2024-BBAE-035"
+                placeholder="2024-XXXX-000"
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
               />
               <p className="mt-1 text-xs text-slate-500">e.g. 2024-BBAE-035</p>

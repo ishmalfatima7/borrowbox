@@ -62,21 +62,21 @@ export function ItemCard({ item }: { item: ItemCardData }) {
       </div>
 
       <div className="flex flex-1 flex-col p-4 sm:p-5">
-        <h3 className="line-clamp-2 min-h-12 break-words text-base font-bold leading-6 text-slate-900 group-hover:text-emerald-800">
+        <h3 className="line-clamp-2 text-balance min-h-12 break-words text-base font-bold leading-6 text-slate-900 group-hover:text-emerald-800">
           {item.title}
         </h3>
         <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
           <p className="text-lg font-extrabold tracking-tight text-emerald-800">
             {formatPkr(item.dailyPricePkr)} <span className="text-sm font-medium text-slate-600">/ day</span>
           </p>
-          <p className="text-xs text-slate-500">Deposit {formatPkr(item.depositPkr)}</p>
+          <p className="text-xs font-medium text-slate-600">Refundable Deposit: {formatPkr(item.depositPkr)}</p>
         </div>
         <p className="mt-3 flex items-center gap-1.5 text-sm text-slate-600">
           <MapPin size={15} className="shrink-0 text-emerald-700" /> {item.campusPickupPoint}
         </p>
         <div className="mt-4 flex items-center gap-1.5 border-t border-slate-100 pt-3 text-sm font-semibold text-slate-800">
           <span className="truncate" title={item.ownerDepartment}>{item.ownerName}</span>
-          {item.ownerVerified && <BadgeCheck aria-label="Verified UVAS student" className="h-4 w-4 shrink-0 fill-emerald-700 text-white" />}
+          {item.ownerVerified && <span title="Verified UVAS Student"><BadgeCheck aria-label="Verified UVAS Student" className="h-4 w-4 shrink-0 fill-emerald-700 text-white" /></span>}
           <span className="mx-0.5 text-slate-400">·</span>
           {item.ownerReviewCount > 0 && item.ownerRating !== null ? (
             <span className="inline-flex shrink-0 items-center gap-1">

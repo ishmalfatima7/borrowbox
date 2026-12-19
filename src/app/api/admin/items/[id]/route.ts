@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { and, eq, inArray, or } from "drizzle-orm";
+import { removeListing } from "@/lib/remove-listing";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { adminAuditLogs, bookings, items } from "@/db/schema";
+import { adminAuditLogs, items } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth-server";
 
 const moderateItemSchema = z.object({
@@ -41,22 +42,16 @@ export async function PATCH(
     }
 
     const { isAvailable, reason } = parsed.data;
-    const [updated] = await db
-      .update(items)
-      .set({ isAvailable })
-      .where(eq(items.id, id))
-      .returning();
-
-    await db.insert(adminAuditLogs).values({
-      id: crypto.randomUUID(),
-      adminId: admin.id,
-      action: isAvailable ? "RESTORE_ITEM" : "PAUSE_ITEM",
-      targetType: "item",
-      targetId: id,
-      details:
-        reason ||
-        `${isAvailable ? "Restored" : "Paused"} listing "${existing.title}"`,
-    });
+    if (!isAvailable && (!reason || reason.length < 3)) {
+      return NextResponse.json({ error: "Give a short reason for pausing this listing." }, { status: 400 });
+    }
+    const [[updated]] = await db.batch([
+      db.update(items).set({ isAvailable }).where(eq(items.id, id)).returning(),
+      db.insert(adminAuditLogs).values({
+        id: crypto.randomUUID(), adminId: admin.id, action: isAvailable ? "RESTORE_ITEM" : "PAUSE_ITEM",
+        targetType: "item", targetId: id, details: reason || "Restored " + existing.title,
+      }),
+    ]);
 
     return NextResponse.json({ item: updated }, { status: 200 });
   } catch (error) {
@@ -89,40 +84,15 @@ export async function DELETE(
       return NextResponse.json({ error: "Item not found." }, { status: 404 });
     }
 
-    const activeBookings = await db
-      .select({ id: bookings.id })
-      .from(bookings)
-      .where(
-        and(
-          eq(bookings.itemId, id),
-          or(
-            inArray(bookings.status, ["approved", "active"]),
-            and(eq(bookings.status, "disputed"), eq(bookings.depositStatus, "held"))
-          )
-        )
-      )
-      .limit(1);
-
-    if (activeBookings.length > 0) {
-      return NextResponse.json(
-        {
-          error:
-            "Cannot remove listing while it has active or approved rentals. Pause the listing instead.",
-        },
-        { status: 400 }
-      );
+    const reason = z.string().trim().min(3).max(300).safeParse(
+      (await _request.json().catch(() => null))?.reason
+    );
+    if (!reason.success) return NextResponse.json({ error: "Give a short reason for removal." }, { status: 400 });
+    if (!await removeListing(id, admin.id, reason.data)) {
+      return NextResponse.json({
+        error: "Cannot delete a listing with an approved or active booking or an unresolved deposit dispute.",
+      }, { status: 409 });
     }
-
-    await db.delete(items).where(eq(items.id, id));
-
-    await db.insert(adminAuditLogs).values({
-      id: crypto.randomUUID(),
-      adminId: admin.id,
-      action: "DELETE_ITEM",
-      targetType: "item",
-      targetId: id,
-      details: `Removed listing "${existing.title}"`,
-    });
 
     return NextResponse.json({ deleted: true }, { status: 200 });
   } catch (error) {

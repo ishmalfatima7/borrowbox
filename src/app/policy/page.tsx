@@ -74,24 +74,20 @@ export default function PolicyPage() {
             </div>
             <div className="space-y-2">
               <h2 className="text-lg font-bold text-slate-900">
-                2. Transparent Pricing &amp; 12% Commission
+                2. Transparent Pricing &amp; 12% owner commission
               </h2>
               <p className="text-sm leading-relaxed text-slate-600">
-                All prices on BorrowBox are listed in{" "}
-                <strong>Pakistani Rupees (PKR)</strong>. Renters pay the
-                displayed daily rental price with{" "}
-                <strong>zero extra platform fee</strong>. Owners pay a flat{" "}
-                <strong>12% platform commission</strong> and keep{" "}
-                <strong>88%</strong> of the rental subtotal. The security
-                deposit is collected separately and is{" "}
-                <strong>fully refundable</strong>.
+                Renters pay the listed daily rate in Pakistani rupees with no extra buyer fees.
+                The <strong>12% owner commission</strong> comes out of the rental subtotal, so owners keep 88%.
+                The separate security deposit is fully refundable when returned on time, complete, and undamaged
+                (deductions apply only for verified damage or extra late days).
               </p>
             </div>
           </div>
         </section>
 
         {/* Section 3 */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section id="deposit" className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
               <RotateCcw className="h-5 w-5" />
@@ -101,9 +97,9 @@ export default function PolicyPage() {
                 3. Refundable Security Deposit &amp; Safe Returns
               </h2>
               <p className="text-sm leading-relaxed text-slate-600">
-                The security deposit is held throughout the active rental and
-                released once the owner confirms a safe return within{" "}
-                <strong>24 hours</strong>.
+                The deposit is held from PIN handover until the owner confirms a safe return.
+                Record the handback in My Rentals to start the 24-hour inspection window.
+                If the owner does not confirm return within 24 hours, the renter can escalate the booking to Admin review so the deposit is never held indefinitely.
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5 text-xs text-emerald-950">
@@ -127,7 +123,7 @@ export default function PolicyPage() {
         </section>
 
         {/* Section 4 */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section id="cancellations" className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
               <Clock className="h-5 w-5" />
@@ -137,19 +133,20 @@ export default function PolicyPage() {
                 4. Cancellations &amp; Late Returns
               </h2>
               <p className="text-sm leading-relaxed text-slate-600">
-                Renters qualify for <strong>free cancellation</strong> while pending or at least{" "}
-                <strong>24 hours</strong> before scheduled pickup. Within 24
-                hours of pickup, contact the owner directly to coordinate; any
-                disagreements are escalated to Admin. Late returns incur an{" "}
-                <strong>extra daily rental charge per extra day</strong>,
-                deducted from the security deposit.
+                Pending requests can be cancelled free at any time. For approved bookings, free cancellation
+                ends 24 hours before pickup. We use noon (PKT) on the pickup date to calculate this cutoff.
+                Within 24 hours, cancellation requires the owner’s agreement. Contact the owner through the
+                dashboard and escalate unresolved disagreements to Admin.
+              </p>
+              <p className="text-sm leading-relaxed text-slate-600">
+                Late returns incur 1× the daily rental rate per extra day, deducted from the security deposit; any balance exceeding the deposit escalates to an Admin dispute.
               </p>
             </div>
           </div>
         </section>
 
         {/* Section 5 */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section id="meetup" className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
               <MapPin className="h-5 w-5" />
@@ -184,6 +181,10 @@ export default function PolicyPage() {
                 <strong>4-digit Meetup PIN</strong> and shares it with the
                 owner at the campus handover to verify identity and start the
                 rental.
+              </p>
+              <p className="text-sm leading-relaxed text-slate-600">
+                <strong>Disputes.</strong> Claims for damage or missing accessories require clear notes and evidence.
+                The deposit remains held during review. Admin decides whether to release it or make a deduction.
               </p>
             </div>
           </div>

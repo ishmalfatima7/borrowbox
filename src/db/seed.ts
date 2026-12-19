@@ -1,8 +1,9 @@
 import "dotenv/config";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, notInArray, or, like, notExists } from "drizzle-orm";
 import { db } from "./index";
 import { account, bookings, items, reviews, session, user, verification } from "./schema";
+import { bookingRef } from "../lib/booking";
 import { getKarachiToday } from "../lib/date";
 import { addDaysIsoDate, calculateBookingPricing } from "../lib/pricing";
 
@@ -26,6 +27,16 @@ const passwordFor = (role: string) =>
 
 async function main() {
   const emails = profiles.map(p => p.email);
+  // Restrict cleanup to identifiable unverified test accounts with no marketplace history.
+  const testAccount = and(
+    eq(user.role, "student"), eq(user.isVerifiedStudent, false), eq(user.emailVerified, false),
+    notInArray(user.email, emails),
+    or(eq(user.email, "arhamemailno2@uvas.edu.pk"), like(user.email, "test-%@uvas.edu.pk"),
+      like(user.email, "qa-%@uvas.edu.pk")),
+    notExists(db.select({ id: items.id }).from(items).where(eq(items.ownerId, user.id))),
+    notExists(db.select({ id: bookings.id }).from(bookings).where(eq(bookings.renterId, user.id)))
+  );
+  const tests = await db.select({ id: user.id, email: user.email }).from(user).where(testAccount);
   const existing = await db.select({ id: user.id, email: user.email })
     .from(user).where(inArray(user.email, emails));
   const users = profiles.map(profile => ({
@@ -81,8 +92,12 @@ async function main() {
     ])),
     db.delete(items).where(inArray(items.id, Array.from({ length: 12 }, (_, i) => "seed-item-" + (i + 1)))),
     db.delete(user).where(inArray(user.email, legacyEmails)),
-    db.delete(verification).where(inArray(verification.identifier,
-      [...legacyEmails, ...emails].map(email => "uvas-otp:" + email))),
+    db.delete(user).where(and(testAccount, inArray(user.id, tests.map(t => t.id)))),
+    db.delete(verification).where(inArray(verification.identifier, [
+      ...[...legacyEmails, ...emails, ...tests.map(t => t.email)].map(email => "uvas-otp:" + email),
+      ...[...ids, ...tests.map(t => t.id)].map(id => "attempts:otp:" + id),
+      "attempts:handover:booking-uvas-001", "attempts:handover:booking-uvas-002",
+    ])),
     ...users.map(u => db.insert(user).values(u).onConflictDoUpdate({ target: user.email, set: u })),
     db.delete(session).where(inArray(session.userId, ids)),
     db.delete(account).where(and(inArray(account.userId, ids), eq(account.providerId, "credential"))),
@@ -92,7 +107,7 @@ async function main() {
     db.insert(bookings).values([
       {
         ...rental(camera, ali.id, -4), id: "booking-uvas-001", status: "returned",
-        paymentMethod: "Easypaisa", paymentReference: "DEMO-UVAS-001",
+        paymentMethod: "Easypaisa", paymentReference: "EP-UVAS-001",
         paymentStatus: "paid_simulated", depositStatus: "released", conditionConfirmed: true,
         createdAt: at(-5, 12), handedOverAt: at(-4, 10), returnedAt: at(-3, 15),
       },
@@ -133,7 +148,20 @@ async function main() {
   if (listings.length !== 2 || ![camera, projector].every(i => listings.some(l => l.id === i.id))) {
     throw new Error("Unexpected listings");
   }
-  console.log("Both sample listings confirmed. Projector pickup:", day(1), "PKT");
+  const [people, rentals, ratings] = await db.batch([
+    db.select({ id: user.id }).from(user),
+    db.select().from(bookings).orderBy(bookings.id),
+    db.select({ id: reviews.id }).from(reviews),
+  ]);
+  const references = rentals.map(b => bookingRef(b.id));
+  if (people.length !== 3 || ratings.length !== 2 ||
+      references.join(",") !== "DEMO-UVAS-001,DEMO-UVAS-002" ||
+      rentals[0].status !== "returned" || rentals[1].status !== "approved" ||
+      rentals[1].pickupPin !== "4829" || rentals[1].startDate !== day(1)) {
+    throw new Error("Unexpected handover records");
+  }
+  console.log("3 users, 2 listings, 2 bookings, 2 reviews.", references.join(", "));
+  console.log("Projector pickup:", day(1), "PKT");
 }
 
 main().catch(() => {

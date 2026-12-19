@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { SearchBar } from "@/components/SearchBar";
 import { ItemCard } from "@/components/ItemCard";
-import { getCategoryCounts, getFeaturedItems } from "@/lib/queries";
+import { getCategoryCounts, getFeaturedItems, searchItems } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +48,10 @@ export default async function HomePage() {
     getFeaturedItems(8),
   ]);
 
-  const latest = featuredItems[0];
+  const heroListing = featuredItems.find(item => item.id === "canon-eos-200d-kit")
+    ?? featuredItems.find(item => item.category === "Photography & Video")
+    ?? (categories.some(c => c.category === "Photography & Video" && c.count)
+      ? (await searchItems({ category: "Photography & Video" }, 1))[0] : undefined);
 
   return (
     <div className="space-y-12 pb-14 sm:space-y-16">
@@ -67,7 +70,7 @@ export default async function HomePage() {
             <div className="mt-6 max-w-xl">
               <SearchBar />
               <div className="mt-3 flex flex-wrap items-center gap-1.5 sm:gap-2">
-                {["Camera", "Projector", "Tent", "Speaker"].map(term => (
+                {["Camera", "Projector", "DSLR", "HDMI"].map(term => (
                   <Link key={term} href={`/explore?q=${term}`}
                     className="inline-flex min-h-[44px] items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-emerald-500 hover:text-emerald-800 sm:px-4 sm:text-sm">
                     {term}
@@ -84,17 +87,17 @@ export default async function HomePage() {
             <Image src="/images/hero-campus.webp" priority fill sizes="(min-width:1024px) 45vw, 100vw"
               alt="Two students inspecting a DSLR camera together on the UVAS campus"
               className="object-cover object-[70%_center]" />
-            {latest && (
-              <Link href={`/items/${latest.id}`} aria-label={`View ${latest.title}`}
+            {heroListing && (
+              <Link href={`/items/${heroListing.id}`} aria-label={`View ${heroListing.title}`}
                 className="group absolute bottom-3 left-3 w-[46%] max-w-[13rem] rounded-2xl border border-white/80 bg-white/95 p-3 shadow-lg shadow-slate-900/15 backdrop-blur-sm transition hover:bg-white sm:bottom-5 sm:left-5 sm:p-4">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-900 sm:text-xs">{latest.condition}</span>
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-900 sm:text-xs">{heroListing.condition}</span>
                   <ArrowRight className="h-4 w-4 text-emerald-700 transition group-hover:translate-x-0.5" />
                 </div>
-                <p className="mt-2 line-clamp-2 text-xs font-bold text-slate-900 sm:text-sm">{latest.title}</p>
-                <p className="mt-1 text-xs font-extrabold text-emerald-800 sm:text-base">{formatPkr(latest.dailyPricePkr)}/day</p>
+                <p className="mt-2 line-clamp-2 text-xs font-bold text-slate-900 sm:text-sm">{heroListing.title}</p>
+                <p className="mt-1 text-xs font-extrabold text-emerald-800 sm:text-base">{formatPkr(heroListing.dailyPricePkr)}/day</p>
                 <p className="mt-1 flex items-center gap-1 text-[11px] text-slate-600 sm:text-xs">
-                  <MapPin className="h-3 w-3 shrink-0" /><span className="truncate">{latest.campusPickupPoint}</span>
+                  <MapPin className="h-3 w-3 shrink-0" /><span className="truncate">{heroListing.campusPickupPoint}</span>
                 </p>
               </Link>
             )}
@@ -132,8 +135,8 @@ export default async function HomePage() {
             return (
               <Link
                 key={category}
-                href={`/explore?category=${encodeURIComponent(category)}`}
-                className="group flex items-start justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md"
+                href={count === 0 ? "/list-item" : `/explore?category=${encodeURIComponent(category)}`}
+                className="group flex flex-wrap items-start justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md"
               >
                 <div className="space-y-2">
                   <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 transition group-hover:bg-emerald-700 group-hover:text-white">
@@ -148,8 +151,8 @@ export default async function HomePage() {
                     </p>
                   </div>
                 </div>
-                <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">
-                  {count} {count === 1 ? "item" : "items"}
+                <span className={`shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs ${count ? "font-bold text-slate-700" : "font-medium text-slate-500"}`}>
+                  {count === 0 ? "0 items · List first →" : `${count} ${count === 1 ? "item" : "items"}`}
                 </span>
               </Link>
             );
@@ -204,7 +207,7 @@ export default async function HomePage() {
             <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
               How BorrowBox @ UVAS Works
             </h2>
-            <p className="mt-2 text-sm text-emerald-100/80">
+            <p className="mt-2 text-sm text-emerald-50/90">
               Meet at one of five pickup points on the UVAS Lahore campus.
             </p>
           </div>
@@ -219,7 +222,7 @@ export default async function HomePage() {
               },
               {
                 step: "02",
-                title: "Book & Pick Payment",
+                title: "Book & Choose Payment",
                 desc: "Choose available dates, a campus pickup point and a demo payment method. Wait for owner approval.",
                 icon: CalendarCheck,
               },
@@ -253,7 +256,7 @@ export default async function HomePage() {
                   <h3 className="mt-4 text-base font-bold text-white">
                     {item.title}
                   </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-emerald-100/80">
+                  <p className="mt-1.5 text-sm text-emerald-50/90 leading-relaxed">
                     {item.desc}
                   </p>
                 </div>

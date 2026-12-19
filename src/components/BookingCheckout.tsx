@@ -20,6 +20,7 @@ import {
   formatPkr,
 } from "@/lib/pricing";
 
+import { bookedRange } from "@/lib/booking";
 import { getKarachiToday, getNextKarachiDays } from "@/lib/date";
 
 interface BlockedRange {
@@ -97,7 +98,7 @@ export function BookingCheckout({
       datesOverlap(b.startDate, b.endDate, startDate, endDate)
     );
     if (conflict) {
-      return `Dates overlap an existing confirmed booking (${conflict.startDate} to ${conflict.endDate}).`;
+      return `Dates overlap an existing confirmed booking (${bookedRange(conflict.startDate, conflict.endDate)}).`;
     }
     const days = calculateDaysCount(startDate, endDate);
     if (days > 30) return "Maximum rental duration is 30 days.";
@@ -179,20 +180,8 @@ export function BookingCheckout({
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-1 border-b border-slate-100 pb-4">
-        <div>
-          <span className="text-2xl font-extrabold text-slate-900">
-            {formatPkr(dailyPricePkr)}
-          </span>
-          <span className="text-sm text-slate-500"> / day</span>
-        </div>
-        <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-          Deposit: {formatPkr(depositPkr)}
-        </span>
-      </div>
-
-      {/* Visual Availability Strip */}
-      <div className="mt-4">
+      <h2 className="mb-3 text-lg font-bold">Rental dates</h2>
+      <div>
         <div className="mb-2 flex items-center justify-between text-xs">
           <span className="flex items-center gap-1.5 font-semibold text-slate-700">
             <Calendar className="h-3.5 w-3.5 text-emerald-600" />
@@ -243,9 +232,9 @@ export function BookingCheckout({
         </div>
         {blockedBookings.length > 0 && (
           <div className="mt-2.5 rounded-xl bg-slate-50 p-2.5 text-xs text-slate-600">
-            <span className="font-semibold text-slate-700">Booked dates: </span>
+            <span className="font-semibold text-slate-700">Booked: </span>
             {blockedBookings
-              .map((b) => `${b.startDate} → ${b.endDate}`)
+              .map((b) => bookedRange(b.startDate, b.endDate))
               .join(", ")}
           </div>
         )}
@@ -380,6 +369,12 @@ export function BookingCheckout({
             </div>
           </div>
 
+          {!dateError && (
+            <p aria-live="polite" className="flex justify-between gap-2 rounded-xl bg-emerald-50 px-3 py-2.5 text-sm font-semibold text-emerald-900">
+              <span>{daysCount} {daysCount === 1 ? "day" : "days"}</span>
+              <span>Rental subtotal {formatPkr(pricing.subtotalPkr)}</span>
+            </p>
+          )}
           {dateError && (
             <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -491,14 +486,14 @@ export function BookingCheckout({
               <span>Returned after safe return</span><span>− {formatPkr(depositPkr)}</span>
             </div>
             <div className="flex justify-between gap-2 font-bold text-emerald-800">
-              <span>Your net rental cost</span><span>{formatPkr(pricing.subtotalPkr)}</span>
+              <span>If returned on time &amp; undamaged:<br />Your net rental cost</span><span>{formatPkr(pricing.subtotalPkr)}</span>
             </div>
-            <p className="pt-1 italic leading-relaxed">No extra buyer fees — BorrowBox&apos;s 12% service fee is covered by the owner.</p>
+            <p className="pt-1 italic leading-relaxed">No extra buyer fees. The 12% owner commission comes from the rental subtotal.</p>
           </div>
 
           <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-relaxed text-amber-950">
             <h3 className="font-bold">Booking &amp; Cancellation Rules</h3>
-            <p>Free cancellation while pending / up to 24h before pickup. Late returns incur an extra daily rental charge deducted from the refundable deposit.</p>
+            <p>Free while pending or at least 24 hours before noon PKT on the pickup date. Later cancellations need owner agreement. Each late day costs one daily rate from the deposit.</p>
             <label className="flex items-start gap-2 font-semibold">
               <input type="checkbox" name="rulesAccepted" required className="mt-1 accent-emerald-700" />
               <span>I agree to the <Link href="/policy" target="_blank" className="underline">rental, cancellation &amp; deposit rules</Link></span>
@@ -535,7 +530,7 @@ export function BookingCheckout({
               href={`/login?redirect=/items/${itemId}`}
               className="inline-flex w-full items-center justify-center rounded-xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800"
             >
-              Sign in with @uvas.edu.pk to Borrow
+              Sign in to request
             </Link>
           )}
         </form>

@@ -155,7 +155,7 @@ export default async function ItemDetailPage({ params }: ItemPageProps) {
           {/* Reviews */}
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 className="text-base font-bold text-slate-900">
-              Reviews for {item.ownerName} (all listings)
+              Peer Reviews for {item.ownerName} (Owner &amp; Renter)
             </h2>
             {reviews.length === 0 ? (
               <p className="mt-2 text-sm text-slate-500">
@@ -177,6 +177,9 @@ export default async function ItemDetailPage({ params }: ItemPageProps) {
                           · {rev.reviewerDepartment}
                         </span>
                       </div>
+                      <span className="rounded-full bg-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                        {rev.revieweeRole === "owner" ? "As Owner" : "As Renter"}
+                      </span>
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800">
                         <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
                         {rev.rating}.0
@@ -206,9 +209,8 @@ export default async function ItemDetailPage({ params }: ItemPageProps) {
         </div>
 
         {/* Right Column: Sticky Simulated Checkout */}
-        <div className="min-w-0 lg:col-span-5">
-          <div id="booking-card" tabIndex={-1}
-            className="scroll-mt-20 rounded-2xl focus:outline-none lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
+        <aside id="booking-card" tabIndex={-1}
+          className="min-w-0 scroll-mt-20 self-start rounded-2xl focus:outline-none lg:col-span-5 lg:sticky lg:top-24">
             <BookingCheckout
               itemId={item.id}
               dailyPricePkr={item.dailyPricePkr}
@@ -221,8 +223,7 @@ export default async function ItemDetailPage({ params }: ItemPageProps) {
               needsVerification={currentUser?.role === "student" && !currentUser.isVerifiedStudent}
               blockedBookings={blockedBookings}
             />
-          </div>
-        </div>
+        </aside>
       </div>
     </div>
   );

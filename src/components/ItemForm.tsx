@@ -510,7 +510,7 @@ export function ItemForm({ mode, initialItem }: ItemFormProps) {
               <h3 className="text-base font-bold">Owner Payout Preview</h3>
             </div>
             <p className="mt-1 text-xs text-slate-500">
-              BorrowBox charges a flat 12% platform fee per rental day. Your
+              BorrowBox charges a flat 12% owner commission per rental day. Your
               security deposit is returned to the renter after safe inspection.
             </p>
 
@@ -522,7 +522,7 @@ export function ItemForm({ mode, initialItem }: ItemFormProps) {
                 </span>
               </div>
               <div className="flex items-center justify-between text-slate-600">
-                <span>Platform Fee (12%)</span>
+                <span>12% owner commission</span>
                 <span className="font-medium text-rose-600">
                   - {formatPkr(dailyPreview.commissionPkr)}
                 </span>

@@ -16,7 +16,7 @@ export function SiteChrome({
     return <>{children}</>;
   }
 
-  const publicPage = pathname === "/" || ["/explore", "/policy", "/login", "/signup"].includes(pathname)
+  const publicPage = pathname === "/" || ["/dashboard", "/explore", "/policy", "/login", "/signup"].includes(pathname)
     || /^\/items\/[^/]+$/.test(pathname);
 
   return (

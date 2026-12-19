@@ -11,7 +11,6 @@ import {
   LogOut,
   Menu,
   X,
-  BookOpen,
   ChevronDown,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
@@ -58,6 +57,7 @@ export function Navbar({ user }: { user: NavbarUser | null }) {
           <LayoutDashboard size={16} /> {admin ? "Admin Console" : "Dashboard"}
         </Link>
       )}
+      <Link href="/policy" className={ghost}>Policies</Link>
       {!admin && (
         <Link href="/list-item" className={user ? primary : base + " border border-emerald-700 text-emerald-800 hover:bg-emerald-50"}>
           <Plus size={16} /> List an Item
@@ -96,12 +96,8 @@ export function Navbar({ user }: { user: NavbarUser | null }) {
           </span>
         </Link>
 
-        <nav aria-label="Main" className="hidden items-center gap-1 md:flex lg:gap-2">
+        <nav aria-label="Main" className="hidden items-center gap-1 min-[900px]:flex lg:gap-2">
           {links}
-          <Link href="/policy" title="Rental & Deposit Policy" aria-label="Rental & Deposit Policy"
-            className={ghost + " min-w-[44px] px-2"}>
-            <BookOpen size={18} />
-          </Link>
           {user && (
             <div className="relative" onBlur={event => {
               if (!event.currentTarget.contains(event.relatedTarget)) setAccountOpen(false);
@@ -120,14 +116,13 @@ export function Navbar({ user }: { user: NavbarUser | null }) {
         </nav>
         <button type="button" aria-label="Toggle navigation menu" aria-expanded={mobileOpen}
           aria-controls="mobile-nav" onClick={() => setMobileOpen(open => !open)}
-          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 md:hidden">
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-slate-200 min-[900px]:hidden">
           {mobileOpen ? <X size={20} /> : <Menu size={20} />}
         </button>
       </div>
       <nav id="mobile-nav" aria-label="Mobile" onClick={() => setMobileOpen(false)}
-        className={mobileOpen ? "flex max-h-[75vh] flex-col gap-2 overflow-y-auto border-t bg-white p-4 md:hidden" : "hidden"}>
+        className={mobileOpen ? "flex max-h-[75vh] flex-col gap-2 overflow-y-auto border-t bg-white p-4 min-[900px]:hidden" : "hidden"}>
         {links}
-        <Link href="/policy" className={ghost}><BookOpen size={16} /> Rental &amp; Deposit Policy</Link>
         {user && (
           <div className="flex items-center justify-between border-t pt-2">
             <span className="truncate px-3 text-sm font-semibold">{user.name}</span>

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { and, eq, inArray, or } from "drizzle-orm";
+import { removeListing } from "@/lib/remove-listing";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { bookings, items } from "@/db/schema";
+import { items } from "@/db/schema";
 import { getCurrentUser, getStudentMutationError } from "@/lib/auth-server";
 import { itemFormSchema } from "@/lib/validations";
 import { getItemDetail } from "@/lib/queries";
@@ -135,31 +136,12 @@ export async function DELETE(
       );
     }
 
-    const activeBookings = await db
-      .select({ id: bookings.id })
-      .from(bookings)
-      .where(
-        and(
-          eq(bookings.itemId, id),
-          or(
-            inArray(bookings.status, ["approved", "active"]),
-            and(eq(bookings.status, "disputed"), eq(bookings.depositStatus, "held"))
-          )
-        )
-      )
-      .limit(1);
-
-    if (activeBookings.length > 0) {
-      return NextResponse.json(
-        {
-          error:
-            "Cannot delete an item with active rentals. Complete or resolve the active rental first.",
-        },
-        { status: 400 }
-      );
+    if (!await removeListing(id, user.id, null)) {
+      return NextResponse.json({
+        error: "Cannot delete a listing with an approved or active booking or an unresolved deposit dispute.",
+      }, { status: 409 });
     }
 
-    await db.delete(items).where(eq(items.id, id));
     return NextResponse.json({ deleted: true }, { status: 200 });
   } catch (error) {
     console.error("DELETE /api/items/[id] error:", error);

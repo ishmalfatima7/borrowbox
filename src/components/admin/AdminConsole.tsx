@@ -32,23 +32,13 @@ import {
   Activity,
   Lock,
 } from "lucide-react";
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  Cell,
-} from "recharts";
+import { BookingLedger, PaymentSummary } from "./BookingLedger";
+import { OverviewCharts } from "./OverviewCharts";
+import { ConfirmAction } from "@/components/ConfirmAction";
+import { bookingRef, depositLabel, formatDay } from "@/lib/booking";
+import { countLabel, filterLedger, filterListings, filterUsers, type ReportName } from "@/lib/ledger";
 import { authClient } from "@/lib/auth-client";
-import { buildSafeCsv, downloadCsv } from "@/lib/csv";
-import { getKarachiToday } from "@/lib/date";
+import { downloadCsv } from "@/lib/csv";
 import { formatPkr } from "@/lib/pricing";
 import type {
   AdminBookingRow,
@@ -74,7 +64,6 @@ interface AdminConsoleProps {
   initialData: AdminOverviewPayload;
 }
 
-const PIE_COLORS = ["#059669", "#0f766e", "#334155", "#64748b", "#0d9488"];
 
 const STATUS_BADGES: Record<string, string> = {
   requested: "bg-amber-50 text-amber-800 border-amber-200",
@@ -111,8 +100,11 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [bannerSuccess, setBannerSuccess] = useState<string | null>(null);
 
-  // Chart toggle
-  const [barMode, setBarMode] = useState<"category" | "pickup">("category");
+  const [depositFilter, setDepositFilter] = useState("all");
+  const [exporting, setExporting] = useState(false);
+  const [confirmation, setConfirmation] = useState<{
+    action: "Suspend" | "Pause" | "Remove"; id: string; title: string;
+  } | null>(null);
 
   // Ledger filters (shared across Bookings & Payments)
   const [ledgerSearch, setLedgerSearch] = useState("");
@@ -136,6 +128,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
       });
       if (res.ok) {
         const next: AdminOverviewPayload = await res.json();
+        setRange(next.range);
         setData(next);
         if (selectedBooking) {
           const updatedSelected = next.bookings.find(
@@ -143,14 +136,17 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
           );
           if (updatedSelected) setSelectedBooking(updatedSelected);
         }
+      } else {
+        setBannerError("Could not refresh the console. Showing the previous data.");
       }
+    } catch {
+      setBannerError("Connection lost. Showing the previous data.");
     } finally {
       setLoadingRange(false);
     }
   }
 
   async function handleRangeChange(nextRange: AdminRangeKey) {
-    setRange(nextRange);
     await refreshOverview(nextRange);
   }
 
@@ -160,204 +156,58 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
     router.refresh();
   }
 
-  // Filtered rows
-  const filteredBookings = useMemo(() => {
-    const q = ledgerSearch.trim().toLowerCase();
-    return data.bookings.filter((b) => {
-      if (activeTab === "payments") {
-        // Payments ledger focuses on financial/settled or active payment records, or shows all with payment filter
-        if (statusFilter === "all" && b.status === "declined") return false;
+  const filters = useMemo(() => ({
+    search: ledgerSearch, status: statusFilter, method: paymentFilter, deposit: depositFilter,
+  }), [ledgerSearch, statusFilter, paymentFilter, depositFilter]);
+  const filteredBookings = useMemo(() => filterLedger(data.bookings, filters), [data.bookings, filters]);
+  const filteredUsers = useMemo(() => filterUsers(data.users, userSearch), [data.users, userSearch]);
+  const filteredListings = useMemo(() => filterListings(data.listings, listingSearch), [data.listings, listingSearch]);
+
+  async function exportReport(name: ReportName, search = "") {
+    if (exporting || loadingRange) return;
+    setExporting(true);
+    setBannerError(null);
+    try {
+      const ledger = name === "bookings" || name === "payments";
+      const response = await fetch("/api/admin/audit-export", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, ...(ledger ? { ...filters, range: data.range } : { search }) }),
+      });
+      if (!response.ok || !response.headers.get("Content-Type")?.includes("text/csv")) {
+        setBannerError("Export unavailable. Check your admin session and try again.");
+        return;
       }
-      if (statusFilter !== "all" && b.status !== statusFilter) return false;
-      if (paymentFilter !== "all" && b.paymentMethod !== paymentFilter)
-        return false;
-      if (!q) return true;
-      return (
-        b.id.toLowerCase().includes(q) ||
-        b.itemTitle.toLowerCase().includes(q) ||
-        b.renterName.toLowerCase().includes(q) ||
-        b.renterRollNumber.toLowerCase().includes(q) ||
-        b.ownerName.toLowerCase().includes(q) ||
-        b.ownerRollNumber.toLowerCase().includes(q) ||
-        (b.paymentReference ?? "").toLowerCase().includes(q)
-      );
-    });
-  }, [data.bookings, activeTab, ledgerSearch, statusFilter, paymentFilter]);
-
-  const filteredUsers = useMemo(() => {
-    const q = userSearch.trim().toLowerCase();
-    if (!q) return data.users;
-    return data.users.filter(
-      (u) =>
-        u.name.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        u.rollNumber.toLowerCase().includes(q) ||
-        u.department.toLowerCase().includes(q)
-    );
-  }, [data.users, userSearch]);
-
-  const filteredListings = useMemo(() => {
-    const q = listingSearch.trim().toLowerCase();
-    if (!q) return data.listings;
-    return data.listings.filter(
-      (l) =>
-        l.title.toLowerCase().includes(q) ||
-        l.category.toLowerCase().includes(q) ||
-        l.ownerName.toLowerCase().includes(q) ||
-        l.ownerRollNumber.toLowerCase().includes(q) ||
-        l.campusPickupPoint.toLowerCase().includes(q)
-    );
-  }, [data.listings, listingSearch]);
-
-  // CSV Export Builders
-  function exportBookingsCsv(rows: AdminBookingRow[], prefix = "bookings") {
-    const pktDate = getKarachiToday();
-    const headers = [
-      "Booking ID",
-      "Created At (PKT)",
-      "Item",
-      "Category",
-      "Renter Name",
-      "Renter Roll No",
-      "Owner Name",
-      "Owner Roll No",
-      "Start Date",
-      "End Date",
-      "Days",
-      "Rental Subtotal (PKR)",
-      "Platform Fee 12% (PKR)",
-      "Owner Payout (PKR)",
-      "Security Deposit (PKR)",
-      "Pickup Point",
-      "Payment Method",
-      "Payment Reference",
-      "Payment Status",
-      "Deposit Status",
-      "Booking Status",
-    ];
-    const body = rows.map((b) => [
-      b.id,
-      b.createdAtPkt,
-      b.itemTitle,
-      b.itemCategory,
-      b.renterName,
-      b.renterRollNumber,
-      b.ownerName,
-      b.ownerRollNumber,
-      b.startDate,
-      b.endDate,
-      b.daysCount,
-      b.subtotalPkr,
-      b.commissionPkr,
-      b.ownerPayoutPkr,
-      b.depositPkr,
-      b.pickupPoint,
-      b.paymentMethod,
-      b.paymentReference ?? "",
-      b.paymentStatus,
-      b.depositStatus,
-      b.status,
-    ]);
-    downloadCsv(
-      `borrowbox-${prefix}_${pktDate}.csv`,
-      buildSafeCsv(headers, body)
-    );
+      // Response.text strips the UTF-8 BOM. Restore it for spreadsheet readers.
+      downloadCsv(`borrowbox-${name}_${data.todayPkt}.csv`, "\uFEFF" + await response.text());
+      await refreshOverview();
+    } catch {
+      setBannerError("Could not complete the CSV export or refresh the audit log.");
+    } finally {
+      setExporting(false);
+    }
   }
 
-  function exportMonthlyFinancialsCsv() {
-    const pktDate = getKarachiToday();
-    const headers = [
-      "Month (YYYY-MM)",
-      "Bookings Count",
-      "Rental Volume GMV (PKR)",
-      "Platform Fees 12% (PKR)",
-      "Owner Payouts (PKR)",
-      "Deposits Held (PKR)",
-      "Deposits Released (PKR)",
-    ];
-    const body = data.monthlyFinancials.map((m) => [
-      m.month,
-      m.bookingsCount,
-      m.gmvPkr,
-      m.platformFeesPkr,
-      m.ownerPayoutsPkr,
-      m.depositsHeldPkr,
-      m.depositsReleasedPkr,
-    ]);
-    downloadCsv(
-      `borrowbox-monthly-summary_${pktDate}.csv`,
-      buildSafeCsv(headers, body)
-    );
-  }
+  const scope = [
+    RANGE_OPTIONS.find(option => option.key === data.range)?.label,
+    statusFilter === "all" ? "All statuses" : statusFilter,
+    paymentFilter === "all" ? "All methods" : paymentFilter,
+    depositFilter === "all" ? "" : depositFilter,
+    ledgerSearch.trim(),
+  ].filter(Boolean).join(" · ");
 
-  function exportUsersCsv(rows = filteredUsers) {
-    const pktDate = getKarachiToday();
-    const headers = [
-      "User ID",
-      "Full Name",
-      "Email",
-      "Roll Number",
-      "Department",
-      "Role",
-      "Verified Student",
-      "Suspended",
-      "Listings Count",
-      "Rentals Count",
-      "Joined (PKT)",
-    ];
-    const body = rows.map((u) => [
-      u.id,
-      u.name,
-      u.email,
-      u.rollNumber,
-      u.department,
-      u.role,
-      u.isVerifiedStudent,
-      u.isSuspended,
-      u.listingsCount,
-      u.rentalsCount,
-      u.createdAtPkt,
-    ]);
-    downloadCsv(`borrowbox-users_${pktDate}.csv`, buildSafeCsv(headers, body));
-  }
+  const reports: { name: ReportName; title: string; description: string; count: number }[] = [
+    { name: "bookings", title: "Filtered Bookings CSV", description: "Scope: " + scope, count: filteredBookings.length },
+    { name: "monthly", title: "Monthly Financial Summary CSV",
+      description: countLabel(data.monthlyFinancials.length, "month") + " · All request months, earned and pending commission, owner earnings and deposits.",
+      count: data.monthlyFinancials.length },
+    { name: "users", title: "User Accounts CSV",
+      description: countLabel(data.users.length, "account") + " · Contains student PII", count: data.users.length },
+    { name: "listings", title: "Campus Listings CSV",
+      description: countLabel(data.listings.length, "item") + " · Prices, pickup points, owners and availability.", count: data.listings.length },
+    { name: "audit", title: "Admin Audit Log CSV",
+      description: "All actions through the last refresh, with PKT timestamps, admin emails and reasons.", count: data.auditLogs.length },
+  ];
 
-  function exportListingsCsv(rows = filteredListings) {
-    const pktDate = getKarachiToday();
-    const headers = [
-      "Item ID",
-      "Title",
-      "Category",
-      "Condition",
-      "Daily Rate (PKR)",
-      "Deposit (PKR)",
-      "Pickup Point",
-      "Available",
-      "Owner Name",
-      "Owner Roll No",
-      "Bookings Count",
-      "Last Booked",
-      "Created (PKT)",
-    ];
-    const body = rows.map((l) => [
-      l.id,
-      l.title,
-      l.category,
-      l.condition,
-      l.dailyPricePkr,
-      l.depositPkr,
-      l.campusPickupPoint,
-      l.isAvailable,
-      l.ownerName,
-      l.ownerRollNumber,
-      l.bookingsCount,
-      l.lastBookedDate ?? "",
-      l.createdAtPkt,
-    ]);
-    downloadCsv(
-      `borrowbox-listings_${pktDate}.csv`,
-      buildSafeCsv(headers, body)
-    );
-  }
 
   // Moderation Actions
   async function handleDisputeResolve(
@@ -395,90 +245,37 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
     }
   }
 
-  async function handleToggleUserSuspend(
-    userId: string,
-    nextSuspended: boolean
-  ) {
+  async function moderate(action: "Suspend" | "Unsuspend" | "Pause" | "Restore" | "Remove", id: string, reason?: string) {
+    const account = action === "Suspend" || action === "Unsuspend";
+    const remove = action === "Remove";
+    setBusyId(id);
     setBannerError(null);
     setBannerSuccess(null);
-    setBusyId(userId);
     try {
-      const res = await fetch(`/api/admin/users/${userId}`, {
-        method: "PATCH",
+      const res = await fetch(`/api/admin/${account ? "users" : "items"}/${id}`, {
+        method: remove ? "DELETE" : "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isSuspended: nextSuspended }),
+        body: JSON.stringify(account ? { isSuspended: action === "Suspend", reason }
+          : remove ? { reason } : { isAvailable: action === "Restore", reason }),
       });
-      const json = await res.json();
       if (!res.ok) {
-        setBannerError(json.error ?? "Could not update user status.");
+        const result = await res.json();
+        setBannerError(result.error || "Unable to moderate this record.");
         return;
       }
-      setBannerSuccess(
-        nextSuspended
-          ? "Student account suspended and logged."
-          : "Student account unsuspended and logged."
-      );
+      setConfirmation(null);
+      setBannerSuccess(action + " completed and recorded in the audit log.");
       await refreshOverview();
     } catch {
-      setBannerError("Network error updating user.");
+      setBannerError("Could not complete the request. Refresh before retrying.");
     } finally {
       setBusyId(null);
     }
   }
 
-  async function handleToggleItemPause(itemId: string, nextAvailable: boolean) {
+  function requestReason(action: "Suspend" | "Pause" | "Remove", id: string, title: string) {
     setBannerError(null);
-    setBannerSuccess(null);
-    setBusyId(itemId);
-    try {
-      const res = await fetch(`/api/admin/items/${itemId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isAvailable: nextAvailable }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setBannerError(json.error ?? "Could not update listing status.");
-        return;
-      }
-      setBannerSuccess(
-        nextAvailable ? "Listing restored." : "Listing paused by admin."
-      );
-      await refreshOverview();
-    } catch {
-      setBannerError("Network error updating listing.");
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function handleDeleteItem(itemId: string, title: string) {
-    if (
-      !window.confirm(
-        `Remove listing "${title}" permanently? This action is recorded in the admin audit log.`
-      )
-    ) {
-      return;
-    }
-    setBannerError(null);
-    setBannerSuccess(null);
-    setBusyId(itemId);
-    try {
-      const res = await fetch(`/api/admin/items/${itemId}`, {
-        method: "DELETE",
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setBannerError(json.error ?? "Could not delete listing.");
-        return;
-      }
-      setBannerSuccess(`Removed listing "${title}" and logged action.`);
-      await refreshOverview();
-    } catch {
-      setBannerError("Network error deleting listing.");
-    } finally {
-      setBusyId(null);
-    }
+    setConfirmation({ action, id, title });
   }
 
   const navItems: Array<{
@@ -501,8 +298,14 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
     { key: "exports", label: "Exports", icon: Download },
   ];
 
-  const barChartData =
-    barMode === "category" ? data.charts.byCategory : data.charts.byPickupPoint;
+  function viewBookings(status: string) {
+    setStatusFilter(status);
+    setPaymentFilter("all");
+    setDepositFilter("all");
+    setLedgerSearch("");
+    setActiveTab("bookings");
+    if (range !== "all") void handleRangeChange("all");
+  }
 
   return (
     <div className="flex min-h-screen bg-slate-50">
@@ -648,13 +451,13 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                 {activeTab === "audit" ? "Audit Log" : activeTab}
               </h1>
               <p className="text-[11px] text-slate-500">
-                PKT Date: {data.todayPkt} • Read/Moderate Supervision
+                {formatDay(data.todayPkt)} PKT · Supervision &amp; moderation
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Date Range Filter */}
+            {!(["users", "listings", "audit"] as AdminTab[]).includes(activeTab) && (
             <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1">
               {RANGE_OPTIONS.map((opt) => (
                 <button
@@ -671,7 +474,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                   {opt.label}
                 </button>
               ))}
-            </div>
+            </div>)}
 
             <span className="rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-[11px] font-semibold text-slate-600">
               Campus Demo Data
@@ -679,7 +482,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
 
             <span className="hidden items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 sm:inline-flex">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-              Admin: {admin.name}
+              Admin
             </span>
           </div>
         </header>
@@ -723,8 +526,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                   <button
                     type="button"
                     onClick={() => {
-                      setStatusFilter("disputed");
-                      setActiveTab("bookings");
+                      viewBookings("disputed");
                     }}
                     className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50/70 px-4 py-3 text-left transition hover:bg-rose-100/70"
                   >
@@ -742,8 +544,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                   <button
                     type="button"
                     onClick={() => {
-                      setStatusFilter("approved");
-                      setActiveTab("bookings");
+                      viewBookings("approved");
                     }}
                     className="flex items-center justify-between rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-left transition hover:bg-sky-100/70"
                   >
@@ -761,8 +562,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                   <button
                     type="button"
                     onClick={() => {
-                      setStatusFilter("active");
-                      setActiveTab("bookings");
+                      viewBookings("active");
                     }}
                     className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-left transition hover:bg-emerald-100/70"
                   >
@@ -806,20 +606,20 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                     {formatPkr(data.kpis.gmvPkr)}
                   </p>
                   <p className="mt-1 text-[11px] text-slate-500">
-                    Confirmed, active &amp; returned rentals
+                    Confirmed &amp; returned rentals (excl. deposits)
                   </p>
                 </div>
 
                 <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-5 shadow-sm">
                   <div className="flex items-center justify-between text-xs font-medium text-emerald-800">
-                    <span>Platform Fees Earned (12%)</span>
+                    <span>Platform Commission Earned (12%)</span>
                     <Wallet className="h-4 w-4 text-emerald-700" />
                   </div>
                   <p className="mt-2 text-2xl font-extrabold tabular-nums text-emerald-950">
-                    {formatPkr(data.kpis.platformFeesPkr)}
+                    {formatPkr(data.kpis.earnedPkr)}
                   </p>
                   <p className="mt-1 text-[11px] text-emerald-700">
-                    Net platform commission share
+                    Pending commission: {formatPkr(data.kpis.pendingPkr)}
                   </p>
                 </div>
 
@@ -836,26 +636,26 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                     <span className="font-semibold tabular-nums text-amber-700">
                       {data.kpis.pendingRequestsCount}
                     </span>{" "}
-                    pending requests
+                    pending {data.kpis.pendingRequestsCount === 1 ? "request" : "requests"}
                   </p>
                 </div>
 
                 <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                   <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                    <span>Escrow Deposits Held</span>
+                    <span>Tracked Deposits Held</span>
                     <Lock className="h-4 w-4 text-slate-600" />
                   </div>
                   <p className="mt-2 text-2xl font-extrabold tabular-nums text-slate-900">
-                    {formatPkr(data.kpis.escrowHeldPkr)}
+                    {formatPkr(data.kpis.depositsHeldPkr)}
                   </p>
                   <p className="mt-1 text-[11px] text-slate-500">
-                    Currently held refundable deposits
+                    Simulated ledger · Cash deposits collected at handover
                   </p>
                 </div>
               </div>
 
               {/* Marketplace Health Row */}
-              <div className="grid gap-4 lg:grid-cols-4">
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
                 <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                   <p className="text-xs font-medium text-slate-500">
                     Verified UVAS Students
@@ -880,201 +680,26 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                     {data.health.repeatRenterRatePct}%
                   </p>
                 </div>
-                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                  <p className="text-xs font-medium text-slate-500">
-                    Booking Funnel
-                  </p>
-                  <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs font-bold tabular-nums text-slate-800">
-                    <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-800">
-                      Req {data.health.funnel.requested}
-                    </span>
-                    →
-                    <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-800">
-                      App {data.health.funnel.approved}
-                    </span>
-                    →
-                    <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-800">
-                      Act {data.health.funnel.active}
-                    </span>
-                    →
-                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-800">
-                      Ret {data.health.funnel.returned}
-                    </span>
-                  </p>
+                <div className="min-w-0 rounded-2xl border bg-white p-4 shadow-sm sm:col-span-2">
+                  <h2 className="text-xs font-semibold text-slate-600">Bookings by Status</h2>
+                  <div className="mt-2 grid grid-cols-4 gap-1 text-center text-[10px] sm:text-xs">
+                    {Object.entries(data.health.funnel).map(([status, value]) => (
+                      <div key={status} className="rounded-lg bg-slate-50 py-1.5 capitalize text-slate-600">
+                        {status}<strong className="block text-lg tabular-nums text-slate-900">{value}</strong>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
 
-              {/* 3 Recharts Charts */}
-              <div className="grid gap-6 xl:grid-cols-3">
-                {/* Chart 1: Area Chart */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-1">
-                  <h2 className="text-sm font-bold text-slate-900">
-                    Bookings &amp; 12% Commission by Day
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Daily PKT rental activity
-                  </p>
-                  <div className="mt-4 h-64">
-                    {data.charts.byDay.length === 0 ? (
-                      <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-400">
-                        No bookings in this period
-                      </div>
-                    ) : (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <AreaChart data={data.charts.byDay}>
-                          <CartesianGrid
-                            strokeDasharray="3 3"
-                            stroke="#e2e8f0"
-                          />
-                          <XAxis
-                            dataKey="date"
-                            tick={{ fontSize: 10, fill: "#64748b" }}
-                          />
-                          <YAxis tick={{ fontSize: 10, fill: "#64748b" }} />
-                          <Tooltip />
-                          <Area
-                            type="monotone"
-                            dataKey="commissionPkr"
-                            name="Commission (PKR)"
-                            stroke="#059669"
-                            fill="#a7f3d0"
-                            strokeWidth={2}
-                          />
-                          <Area
-                            type="monotone"
-                            dataKey="bookings"
-                            name="Bookings"
-                            stroke="#334155"
-                            fill="#cbd5e1"
-                            strokeWidth={1.5}
-                          />
-                        </AreaChart>
-                      </ResponsiveContainer>
-                    )}
-                  </div>
-                </div>
-
-                {/* Chart 2: Bar Chart (Category / Pickup Hotspot toggleable) */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h2 className="text-sm font-bold text-slate-900">
-                        {barMode === "category"
-                          ? "Rentals by Category"
-                          : "UVAS Pickup Hotspots"}
-                      </h2>
-                      <p className="text-xs text-slate-500">
-                        Volume distribution
-                      </p>
-                    </div>
-                    <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-semibold">
-                      <button
-                        type="button"
-                        onClick={() => setBarMode("category")}
-                        className={`rounded-md px-2 py-1 ${
-                          barMode === "category"
-                            ? "bg-emerald-700 text-white"
-                            : "text-slate-600"
-                        }`}
-                      >
-                        Category
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setBarMode("pickup")}
-                        className={`rounded-md px-2 py-1 ${
-                          barMode === "pickup"
-                            ? "bg-emerald-700 text-white"
-                            : "text-slate-600"
-                        }`}
-                      >
-                        Hotspot
-                      </button>
-                    </div>
-                  </div>
-                  <div className="mt-4 h-64">
-                    {barChartData.length === 0 ? (
-                      <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-400">
-                        No bookings in this period
-                      </div>
-                    ) : (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={barChartData}>
-                          <CartesianGrid
-                            strokeDasharray="3 3"
-                            stroke="#e2e8f0"
-                          />
-                          <XAxis
-                            dataKey="name"
-                            tick={{ fontSize: 10, fill: "#64748b" }}
-                            interval={0}
-                            angle={-12}
-                            textAnchor="end"
-                            height={48}
-                          />
-                          <YAxis
-                            allowDecimals={false}
-                            tick={{ fontSize: 10, fill: "#64748b" }}
-                          />
-                          <Tooltip />
-                          <Bar
-                            dataKey="count"
-                            name="Bookings"
-                            fill="#059669"
-                            radius={[6, 6, 0, 0]}
-                          />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    )}
-                  </div>
-                </div>
-
-                {/* Chart 3: Payment Method Donut */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-1">
-                  <h2 className="text-sm font-bold text-slate-900">
-                    Payment Method Mix
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Cash, Easypaisa, JazzCash &amp; Raast
-                  </p>
-                  <div className="mt-4 h-64">
-                    {data.charts.paymentMix.length === 0 ? (
-                      <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-400">
-                        No bookings in this period
-                      </div>
-                    ) : (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                          <Pie
-                            data={data.charts.paymentMix}
-                            dataKey="value"
-                            nameKey="name"
-                            cx="50%"
-                            cy="50%"
-                            innerRadius={48}
-                            outerRadius={78}
-                            paddingAngle={3}
-                          >
-                            {data.charts.paymentMix.map((entry, idx) => (
-                              <Cell
-                                key={entry.name}
-                                fill={PIE_COLORS[idx % PIE_COLORS.length]}
-                              />
-                            ))}
-                          </Pie>
-                          <Tooltip />
-                        </PieChart>
-                      </ResponsiveContainer>
-                    )}
-                  </div>
-                </div>
-              </div>
+              <OverviewCharts charts={data.charts} />
             </div>
           )}
 
           {/* BOOKINGS & PAYMENTS LEDGER */}
           {(activeTab === "bookings" || activeTab === "payments") && (
             <div className="space-y-4">
+              {activeTab === "payments" && <PaymentSummary rows={filteredBookings} />}
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="relative">
@@ -1086,13 +711,13 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                       autoComplete="off"
                       value={ledgerSearch}
                       onChange={(e) => setLedgerSearch(e.target.value)}
-                      placeholder="Search item, student, roll #, txn ref..."
+                      placeholder="Item, student, roll # or reference"
                       className="w-64 rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
                     />
                   </div>
 
                   <select
-                    id="admin-status-filter"
+                    aria-label="Booking status" id="admin-status-filter"
                     name="statusFilter"
                     autoComplete="off"
                     value={statusFilter}
@@ -1110,7 +735,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                   </select>
 
                   <select
-                    id="admin-payment-filter"
+                    aria-label="Payment method" id="admin-payment-filter"
                     name="paymentFilter"
                     autoComplete="off"
                     value={paymentFilter}
@@ -1127,126 +752,31 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                       Raast / Bank Transfer
                     </option>
                   </select>
+                  {(activeTab === "payments" || depositFilter !== "all") && (
+                    <select aria-label="Deposit Status" value={depositFilter}
+                      onChange={e => setDepositFilter(e.target.value)}
+                      className="rounded-xl border bg-white px-3 py-2 text-xs font-medium">
+                      <option value="all">All deposit statuses</option>
+                      {["Unpaid", "Due at Handover", "Held", "Released", "Disputed", "Deducted"].map(label => (
+                        <option key={label}>{label}</option>
+                      ))}
+                    </select>
+                  )}
                 </div>
 
                 <button
                   type="button"
-                  onClick={() =>
-                    exportBookingsCsv(
-                      filteredBookings,
-                      activeTab === "payments" ? "payments" : "bookings"
-                    )
-                  }
+                  disabled={exporting || loadingRange}
+                  onClick={() => exportReport(activeTab === "payments" ? "payments" : "bookings")}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Export CSV ({filteredBookings.length} rows)
+                  Export CSV ({countLabel(filteredBookings.length, "row")})
                 </button>
               </div>
 
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <div className="max-h-[600px] overflow-x-auto overflow-y-auto">
-                  <table className="w-full border-collapse text-left text-xs">
-                    <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                      <tr>
-                        <th className="px-4 py-3">Booking ID</th>
-                        <th className="px-4 py-3">Date (PKT)</th>
-                        <th className="px-4 py-3">Item</th>
-                        <th className="px-4 py-3">Renter</th>
-                        <th className="px-4 py-3">Owner</th>
-                        <th className="px-4 py-3">Status</th>
-                        <th className="px-4 py-3 text-right">
-                          Rental / 12% Fee / Deposit
-                        </th>
-                        <th className="px-4 py-3">Method &amp; Deposit</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filteredBookings.length === 0 ? (
-                        <tr>
-                          <td
-                            colSpan={8}
-                            className="px-4 py-10 text-center text-slate-500"
-                          >
-                            No bookings match the selected filters.
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredBookings.map((b) => (
-                          <tr
-                            key={b.id}
-                            onClick={() => {
-                              setSelectedBooking(b);
-                              setDisputeResolutionNote("");
-                            }}
-                            className="cursor-pointer transition hover:bg-emerald-50/40"
-                          >
-                            <td className="px-4 py-3 font-mono text-[11px] text-slate-700">
-                              {b.id.slice(0, 12)}
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-3 text-slate-600">
-                              {b.createdAtPkt}
-                            </td>
-                            <td className="max-w-[180px] truncate px-4 py-3 font-semibold text-slate-900">
-                              {b.itemTitle}
-                            </td>
-                            <td className="px-4 py-3">
-                              <p className="font-semibold text-slate-800">
-                                {b.renterName}
-                              </p>
-                              <p className="text-[11px] text-slate-500">
-                                {b.renterRollNumber}
-                              </p>
-                            </td>
-                            <td className="px-4 py-3">
-                              <p className="font-semibold text-slate-800">
-                                {b.ownerName}
-                              </p>
-                              <p className="text-[11px] text-slate-500">
-                                {b.ownerRollNumber}
-                              </p>
-                            </td>
-                            <td className="px-4 py-3">
-                              <span
-                                className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
-                                  STATUS_BADGES[b.status] ??
-                                  "bg-slate-100 text-slate-700 border-slate-200"
-                                }`}
-                              >
-                                {b.status}
-                              </span>
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
-                              <p className="font-bold text-slate-900">
-                                {formatPkr(b.subtotalPkr)}
-                              </p>
-                              <p className="text-[11px] text-emerald-700">
-                                Fee {formatPkr(b.commissionPkr)} • Dep{" "}
-                                {formatPkr(b.depositPkr)}
-                              </p>
-                            </td>
-                            <td className="px-4 py-3">
-                              <p className="truncate text-[11px] font-medium text-slate-700">
-                                {b.paymentMethod === "Cash on Campus Handover"
-                                  ? "Cash"
-                                  : b.paymentMethod}
-                              </p>
-                              <span
-                                className={`mt-1 inline-block rounded-full border px-2 py-0.5 text-[10px] font-semibold capitalize ${
-                                  DEPOSIT_BADGES[b.depositStatus] ??
-                                  "bg-slate-100 text-slate-600 border-slate-200"
-                                }`}
-                              >
-                                Dep: {b.depositStatus}
-                              </span>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+              <BookingLedger rows={filteredBookings} payments={activeTab === "payments"}
+                inspect={booking => { setDisputeResolutionNote(""); setSelectedBooking(booking); }} />
             </div>
           )}
 
@@ -1269,11 +799,11 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => exportUsersCsv(filteredUsers)}
+                  disabled={exporting || loadingRange} onClick={() => exportReport("users", userSearch)}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Export CSV ({filteredUsers.length} rows)
+                  Export CSV ({countLabel(filteredUsers.length, "row")})
                 </button>
               </div>
 
@@ -1282,14 +812,14 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                   <table className="w-full border-collapse text-left text-xs">
                     <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600">
                       <tr>
-                        <th className="px-4 py-3">Student</th>
+                        <th className="px-4 py-3">Account</th>
                         <th className="px-4 py-3">Email</th>
                         <th className="px-4 py-3">Roll # / Dept</th>
-                        <th className="px-4 py-3">Verified</th>
+                        <th className="px-4 py-3">UVAS Verification</th>
                         <th className="px-4 py-3 text-right">
                           Listings / Rentals
                         </th>
-                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3">Account Status</th>
                         <th className="px-4 py-3 text-right">Moderation</th>
                       </tr>
                     </thead>
@@ -1312,7 +842,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                             </p>
                           </td>
                           <td className="px-4 py-3">
-                            {u.isVerifiedStudent ? (
+                            {u.role === "admin" ? "N/A (Admin)" : u.isVerifiedStudent ? (
                               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
                                 <CheckCircle2 className="h-3 w-3" /> Verified
                               </span>
@@ -1335,6 +865,9 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                                 Active
                               </span>
                             )}
+                            {u.role === "student" && !u.isVerifiedStudent && (
+                              <span className="mt-1 block text-[11px] text-slate-500">Verify email to list or borrow</span>
+                            )}
                           </td>
                           <td className="px-4 py-3 text-right">
                             {u.role === "admin" ? (
@@ -1344,10 +877,9 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                             ) : (
                               <button
                                 type="button"
-                                disabled={busyId === u.id}
-                                onClick={() =>
-                                  handleToggleUserSuspend(u.id, !u.isSuspended)
-                                }
+                                title={u.hasProtectedBooking && !u.isSuspended ? "Resolve approved or active rentals and open disputes first." : undefined}
+                                disabled={busyId === u.id || (!u.isSuspended && u.hasProtectedBooking)}
+                                onClick={() => u.isSuspended ? moderate("Unsuspend", u.id) : requestReason("Suspend", u.id, u.name)}
                                 className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition disabled:opacity-50 ${
                                   u.isSuspended
                                     ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
@@ -1392,11 +924,11 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => exportListingsCsv(filteredListings)}
+                  disabled={exporting || loadingRange} onClick={() => exportReport("listings", listingSearch)}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Export CSV ({filteredListings.length} rows)
+                  Export CSV ({countLabel(filteredListings.length, "row")})
                 </button>
               </div>
 
@@ -1429,7 +961,8 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                               {l.ownerName}
                             </p>
                             <p className="text-[11px] text-slate-500">
-                              {l.ownerRollNumber} • {l.ownerEmail}
+                              {l.ownerRollNumber}
+                              <span className="block">{l.ownerEmail}</span>
                             </p>
                           </td>
                           <td className="px-4 py-3 text-right font-bold tabular-nums text-slate-900">
@@ -1459,9 +992,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                               <button
                                 type="button"
                                 disabled={busyId === l.id}
-                                onClick={() =>
-                                  handleToggleItemPause(l.id, !l.isAvailable)
-                                }
+                                onClick={() => l.isAvailable ? requestReason("Pause", l.id, l.title) : moderate("Restore", l.id)}
                                 className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
                               >
                                 {l.isAvailable ? (
@@ -1478,8 +1009,9 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                               </button>
                               <button
                                 type="button"
-                                disabled={busyId === l.id}
-                                onClick={() => handleDeleteItem(l.id, l.title)}
+                                title={l.hasProtectedBooking ? "Resolve approved or active rentals and open disputes first." : undefined}
+                                disabled={busyId === l.id || l.hasProtectedBooking}
+                                onClick={() => requestReason("Remove", l.id, l.title)}
                                 className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
                               >
                                 <Trash2 className="h-3.5 w-3.5" /> Remove
@@ -1548,7 +1080,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                             </span>
                           </td>
                           <td className="px-4 py-3 font-mono text-[11px] text-slate-600">
-                            {log.targetType}:{log.targetId.slice(0, 12)}
+                            {log.targetType}:{log.targetType === "booking" ? bookingRef(log.targetId) : log.targetId}
                           </td>
                           <td className="px-4 py-3 text-slate-700">
                             {log.details ?? "—"}
@@ -1562,83 +1094,28 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
             </div>
           )}
 
-          {/* EXPORTS TAB */}
           {activeTab === "exports" && (
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                <h2 className="text-base font-bold text-slate-900">
-                  Filtered Bookings &amp; Payments CSV
-                </h2>
-                <p className="mt-1 text-xs text-slate-600">
-                  Downloads the currently scoped ledger ({filteredBookings.length}{" "}
-                  rows) with raw PKR numbers ready for Excel SUM formulas.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => exportBookingsCsv(filteredBookings, "bookings")}
-                  className="mt-4 inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800"
-                >
-                  <Download className="h-4 w-4" />
-                  Download Bookings CSV ({filteredBookings.length} rows)
-                </button>
-              </div>
-
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                <h2 className="text-base font-bold text-slate-900">
-                  Monthly Financial Summary CSV
-                </h2>
-                <p className="mt-1 text-xs text-slate-600">
-                  Aggregated by month: GMV, 12% platform fees, owner payouts,
-                  deposits held, and deposits released ({data.monthlyFinancials.length}{" "}
-                  months).
-                </p>
-                <button
-                  type="button"
-                  onClick={exportMonthlyFinancialsCsv}
-                  className="mt-4 inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800"
-                >
-                  <Download className="h-4 w-4" />
-                  Download Monthly Summary CSV
-                </button>
-              </div>
-
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                <h2 className="text-base font-bold text-slate-900">
-                  UVAS Users CSV
-                </h2>
-                <p className="mt-1 text-xs text-slate-600">
-                  Verified status, roll numbers, departments, suspension state,
-                  and listing/rental counts ({data.users.length} users).
-                </p>
-                <button
-                  type="button"
-                  onClick={() => exportUsersCsv(data.users)}
-                  className="mt-4 inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800"
-                >
-                  <Download className="h-4 w-4" />
-                  Download UVAS Users CSV
-                </button>
-              </div>
-
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                <h2 className="text-base font-bold text-slate-900">
-                  Campus Listings CSV
-                </h2>
-                <p className="mt-1 text-xs text-slate-600">
-                  All listed campus gear with rates, deposits, pickup spots,
-                  owner details, and booking counts ({data.listings.length}{" "}
-                  items).
-                </p>
-                <button
-                  type="button"
-                  onClick={() => exportListingsCsv(data.listings)}
-                  className="mt-4 inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800"
-                >
-                  <Download className="h-4 w-4" />
-                  Download Listings CSV
-                </button>
-              </div>
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {reports.map(report => (
+                <section key={report.name} className="flex flex-col gap-3 rounded-2xl border bg-white p-5 shadow-sm">
+                  <h2 className="font-bold">{report.title}</h2>
+                  <p className="flex-1 break-words text-sm leading-relaxed text-slate-600">{report.description}</p>
+                  <p className="text-xs text-slate-500">UTF-8 CSV · Raw PKR numbers</p>
+                  <button type="button" disabled={exporting || loadingRange} onClick={() => exportReport(report.name)}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-700 px-3 text-sm font-semibold text-white disabled:opacity-50">
+                    <Download size={16} /> Download CSV ({countLabel(report.count, "row")})
+                  </button>
+                </section>
+              ))}
             </div>
+          )}
+          {confirmation && (
+            <ConfirmAction title={confirmation.action + " " + (confirmation.action === "Suspend" ? "account?" : "listing?")}
+              message={confirmation.title + (confirmation.action === "Remove"
+                ? " and its booking and review history will be permanently removed." : " · This action will be logged.")}
+              action={confirmation.action} needsReason busy={busyId !== null} error={bannerError}
+              onCancel={() => { setConfirmation(null); setBannerError(null); }}
+              onConfirm={reason => moderate(confirmation.action, confirmation.id, reason)} />
           )}
         </main>
       </div>
@@ -1653,8 +1130,8 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
           <div className="relative h-full w-full max-w-md overflow-y-auto border-l border-slate-200 bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
               <div>
-                <p className="font-mono text-[11px] text-slate-500">
-                  {selectedBooking.id}
+                <p className="whitespace-nowrap font-mono text-[11px] text-slate-500">
+                  {bookingRef(selectedBooking.id)}
                 </p>
                 <h2 className="mt-1 text-lg font-extrabold text-slate-900">
                   {selectedBooking.itemTitle}
@@ -1686,7 +1163,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                     "bg-slate-100 text-slate-700 border-slate-200"
                   }`}
                 >
-                  Deposit: {selectedBooking.depositStatus}
+                  Deposit: {depositLabel(selectedBooking)}
                 </span>
               </div>
 
@@ -1731,7 +1208,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                   </li>
                   <li className="flex justify-between">
                     <span className="font-semibold text-slate-700">
-                      4. Returned
+                      4. {selectedBooking.status === "active" && selectedBooking.returnedAt ? "Handback reported" : "Returned"}
                     </span>
                     <span className="text-slate-500">
                       {selectedBooking.returnedAt ??
@@ -1745,7 +1222,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                       5. Deposit Status
                     </span>
                     <span className="font-bold capitalize text-emerald-700">
-                      {selectedBooking.depositStatus}
+                      {depositLabel(selectedBooking)}
                     </span>
                   </li>
                 </ol>
@@ -1762,15 +1239,14 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                   {selectedBooking.ownerRollNumber})
                 </p>
                 <p>
-                  <strong>Dates:</strong> {selectedBooking.startDate} →{" "}
-                  {selectedBooking.endDate} ({selectedBooking.daysCount} days)
+                  <strong>Dates:</strong> {formatDay(selectedBooking.startDate)} → {formatDay(selectedBooking.endDate)} ({countLabel(selectedBooking.daysCount, "day")})
                 </p>
                 <p>
                   <strong>Campus Pickup:</strong> {selectedBooking.pickupPoint}
                 </p>
                 <p>
                   <strong>Payment:</strong> {selectedBooking.paymentMethod} (
-                  {selectedBooking.paymentStatus})
+                  {selectedBooking.paymentStatus.replaceAll("_", " ")})
                   {selectedBooking.paymentReference
                     ? ` • Ref: ${selectedBooking.paymentReference}`
                     : ""}
@@ -1786,7 +1262,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-600">Platform Fee (12%)</span>
+                  <span className="text-slate-600">12% owner commission</span>
                   <span className="font-semibold text-emerald-700">
                     {formatPkr(selectedBooking.commissionPkr)}
                   </span>

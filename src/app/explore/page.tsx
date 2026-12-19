@@ -47,15 +47,13 @@ export default async function ExplorePage({
             Try clearing your search query, switching categories, or checking
             another UVAS pickup point.
           </p>
-          <Link
-            href="/explore" aria-label="Reset catalog filters"
-            className="mt-5 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800"
-          >
-            Reset Filters
-          </Link>
+          <div className="mt-5 flex flex-wrap justify-center gap-3 text-sm font-semibold">
+            <Link href="/explore" className="rounded-xl bg-emerald-700 px-5 py-3 text-white hover:bg-emerald-800">Clear filters</Link>
+            <Link href="/list-item" className="rounded-xl border border-emerald-700 px-5 py-3 text-emerald-800 hover:bg-emerald-50">List an item</Link>
+          </div>
         </div>
       ) : (
-        <div className={`grid gap-6 sm:grid-cols-2 ${results.length <= 2 ? "mx-auto max-w-4xl" : "lg:grid-cols-3 xl:grid-cols-4"}`}>
+        <div className={`grid gap-6 sm:grid-cols-2 ${results.length <= 2 ? "mx-auto max-w-4xl lg:grid-cols-2" : "lg:grid-cols-3"}`}>
           {results.map((item) => (
             <ItemCard key={item.id} item={item} />
           ))}

@@ -210,6 +210,7 @@ export async function getItemDetail(id: string) {
         reviewerName: user.name,
         reviewerDepartment: user.department,
         tags: reviews.tags,
+        revieweeRole: sql<string>`case when ${items.ownerId} = ${reviews.revieweeId} then 'owner' else 'renter' end`,
         itemId: items.id,
         itemTitle: items.title,
       })
@@ -247,6 +248,7 @@ export async function getDashboardData(userId: string) {
         .select({
           booking: bookings,
           itemTitle: items.title,
+          peerEmail: user.email,
           renterName: user.name,
           renterRollNumber: user.rollNumber,
           renterDepartment: user.department,
@@ -260,6 +262,7 @@ export async function getDashboardData(userId: string) {
         .select({
           booking: bookings,
           itemTitle: items.title,
+          peerEmail: user.email,
           ownerName: user.name,
           ownerRollNumber: user.rollNumber,
           ownerDepartment: user.department,
@@ -280,10 +283,10 @@ export async function getDashboardData(userId: string) {
       getUserRatingsMap([userId]),
     ]);
 
-  const reviewedBookingIds = new Set(userReviews.map((r) => r.bookingId));
+  const ratingsGiven = new Map(userReviews.map(r => [r.bookingId, r.rating]));
 
   // Project each card explicitly before crossing the Server Component boundary.
-  function card(booking: typeof bookings.$inferSelect, name: string, rollNumber: string) {
+  function card(booking: typeof bookings.$inferSelect, name: string, rollNumber: string, email: string) {
     const reveal = ["approved", "active", "returned", "disputed"].includes(booking.status);
     return {
       id: booking.id, itemId: booking.itemId,
@@ -292,14 +295,18 @@ export async function getDashboardData(userId: string) {
       pickupPoint: booking.pickupPoint, paymentMethod: booking.paymentMethod,
       paymentReference: booking.paymentReference, paymentReceiptUrl: booking.paymentReceiptUrl,
       depositStatus: booking.depositStatus, status: booking.status, disputeNote: booking.disputeNote,
-      hasReviewed: reviewedBookingIds.has(booking.id),
+      hasReviewed: ratingsGiven.has(booking.id),
+      ratingGiven: ratingsGiven.get(booking.id),
+      peerEmail: reveal ? email : null,
+      paymentStatus: booking.paymentStatus,
+      returnReportedAt: booking.status === "active" ? booking.returnedAt?.getTime() ?? null : null,
       peerName: reveal ? name : maskPublicName(name),
       peerRollNumber: reveal ? rollNumber : null,
     };
   }
 
   const incomingBookings = incomingRows.map(r => ({
-    ...card(r.booking, r.renterName, r.renterRollNumber),
+    ...card(r.booking, r.renterName, r.renterRollNumber, r.peerEmail),
     itemTitle: r.itemTitle,
     renterDepartment: r.renterDepartment,
     commissionPkr: r.booking.commissionPkr,
@@ -307,14 +314,14 @@ export async function getDashboardData(userId: string) {
   }));
 
   const myRentals = rentalRows.map(r => ({
-    ...card(r.booking, r.ownerName, r.ownerRollNumber),
+    ...card(r.booking, r.ownerName, r.ownerRollNumber, r.peerEmail),
     itemTitle: r.itemTitle,
     ownerDepartment: r.ownerDepartment,
     pickupPin: r.booking.status === "approved" ? r.booking.pickupPin : null,
   }));
 
-  const settledOrActiveIncoming = incomingBookings.filter(
-    (b) => b.status === "active" || b.status === "returned"
+  const settledIncoming = incomingBookings.filter(
+    (b) => b.status === "returned"
   );
 
   const stats = {
@@ -323,15 +330,15 @@ export async function getDashboardData(userId: string) {
     pendingRequestsCount: incomingBookings.filter(
       (b) => b.status === "requested"
     ).length,
-    netEarningsPkr: settledOrActiveIncoming.reduce(
+    netEarningsPkr: settledIncoming.reduce(
       (sum, b) => sum + b.ownerPayoutPkr,
       0
     ),
-    grossVolumePkr: settledOrActiveIncoming.reduce(
+    grossVolumePkr: settledIncoming.reduce(
       (sum, b) => sum + b.subtotalPkr,
       0
     ),
-    platformFeePkr: settledOrActiveIncoming.reduce(
+    platformFeePkr: settledIncoming.reduce(
       (sum, b) => sum + b.commissionPkr,
       0
     ),

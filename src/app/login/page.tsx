@@ -28,9 +28,9 @@ function LoginFormInner() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  function fillDemo() {
+  function fillDemo(account: "sara.student" | "ali.peer") {
     setError(null);
-    setEmail("sara.student@uvas.edu.pk");
+    setEmail(account + "@uvas.edu.pk");
     setPassword("Student123");
   }
 
@@ -95,10 +95,16 @@ function LoginFormInner() {
           </p>
         </div>
 
-        <button type="button" onClick={fillDemo}
-          className="mx-auto mt-4 block rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50">
-          Demo Student (Sara)
-        </button>
+        <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs font-semibold">
+          <button type="button" onClick={() => fillDemo("sara.student")}
+            className="min-h-[44px] rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-emerald-900 hover:bg-emerald-100">
+            Demo Student (Sara)
+          </button>
+          <button type="button" onClick={() => fillDemo("ali.peer")}
+            className="min-h-[44px] rounded-lg border border-slate-200 px-3 text-slate-700 hover:bg-slate-50">
+            Demo Peer (Ali)
+          </button>
+        </div>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           {error && (
