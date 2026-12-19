@@ -3,38 +3,40 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ShieldCheck, Loader2, AlertCircle, Sparkles } from "lucide-react";
+import { ShieldCheck, Loader2, AlertCircle } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { loginSchema } from "@/lib/validations";
 
 function LoginFormInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectPath = searchParams.get("redirect") || "/dashboard";
+  const destination = searchParams.get("callbackUrl") || searchParams.get("next") ||
+    searchParams.get("redirect") || "";
+  const redirectPath = /^\/(?![\/\\])[^\\\s]*$/.test(destination) ? destination : "/dashboard";
+  const path = redirectPath.split(/[?#]/)[0];
+  const heading = !destination ? "Welcome Back to BorrowBox"
+    : path === "/list-item" ? "Sign in to list an item"
+    : path === "/dashboard" ? "Sign in to view your dashboard"
+    : path === "/verify-email" ? "Sign in to verify your email"
+    : path.endsWith("/edit") ? "Sign in to edit your listing"
+    : path.startsWith("/items/") ? "Sign in to borrow this item"
+    : "Sign in to BorrowBox";
 
   const [email, setEmail] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [demoNotice, setDemoNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  function fillDemo(role: "owner" | "renter") {
+  function fillDemo() {
     setError(null);
-    if (role === "owner") {
-      setEmail("sara.owner@uvas.edu.pk");
-      setPassword("BorrowBox123!");
-      setDemoNotice("Filled Demo Owner (Sara) credentials — click Sign In.");
-    } else {
-      setEmail("ali.renter@uvas.edu.pk");
-      setPassword("BorrowBox123!");
-      setDemoNotice("Filled Demo Renter (Ali) credentials — click Sign In.");
-    }
+    setEmail("sara.student@uvas.edu.pk");
+    setPassword("BorrowBox123!");
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    setDemoNotice(null);
 
     const parsed = loginSchema.safeParse({ email, password });
     if (!parsed.success) {
@@ -44,17 +46,32 @@ function LoginFormInner() {
 
     setLoading(true);
     try {
-      const { error: authError } = await authClient.signIn.email({
-        email: parsed.data.email.toLowerCase(),
-        password: parsed.data.password,
-      });
+      const { data: signInData, error: authError } =
+        await authClient.signIn.email({
+          email: parsed.data.email.toLowerCase(),
+          password: parsed.data.password,
+        });
 
       if (authError) {
         setError(authError.message || "Invalid email or password.");
         return;
       }
 
-      router.push(redirectPath);
+      const signedUser = signInData?.user as
+        | { role?: string }
+        | undefined;
+      let userRole = signedUser?.role;
+      if (!userRole) {
+        const sessionRes = await authClient.getSession();
+        userRole = (sessionRes.data?.user as { role?: string } | undefined)
+          ?.role;
+      }
+
+      if (userRole === "admin") {
+        router.push("/admin");
+      } else {
+        router.push(redirectPath);
+      }
       router.refresh();
     } catch {
       setError("Network error while signing in.");
@@ -71,41 +88,17 @@ function LoginFormInner() {
             <ShieldCheck className="h-6 w-6" />
           </div>
           <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">
-            Welcome Back to BorrowBox
+            {heading}
           </h1>
           <p className="mt-1 text-xs text-slate-500">
-            Sign in with your verified @uvas.edu.pk student account.
+            Use your @uvas.edu.pk account.
           </p>
         </div>
 
-        {/* One-Click Demo Quick-Fill Buttons */}
-        <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5">
-          <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-900">
-            <Sparkles className="h-3.5 w-3.5 text-emerald-700" />
-            Live Demo Quick-Fill
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => fillDemo("owner")}
-              className="rounded-xl border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-100"
-            >
-              Demo Owner (Sara)
-            </button>
-            <button
-              type="button"
-              onClick={() => fillDemo("renter")}
-              className="rounded-xl border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-100"
-            >
-              Demo Renter (Ali)
-            </button>
-          </div>
-          {demoNotice && (
-            <p className="mt-2 text-[11px] font-medium text-emerald-800">
-              {demoNotice}
-            </p>
-          )}
-        </div>
+        <button type="button" onClick={fillDemo}
+          className="mx-auto mt-4 block rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50">
+          Demo Student (Sara)
+        </button>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           {error && (
@@ -142,17 +135,25 @@ function LoginFormInner() {
             >
               Password
             </label>
-            <input
+            <div className="relative">
+              <input
               id="login-password"
               name="password"
-              type="password"
+              type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter your password"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+              className="pr-16 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
             />
+              <button type="button" aria-pressed={showPassword}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute inset-y-0 right-0 px-4 text-xs font-bold text-emerald-800">
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
           </div>
 
           <button

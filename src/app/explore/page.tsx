@@ -2,38 +2,23 @@ import Link from "next/link";
 import { PackageSearch } from "lucide-react";
 import { ExploreFilters } from "@/components/ExploreFilters";
 import { ItemCard } from "@/components/ItemCard";
+import { catalogFilters } from "@/lib/catalog";
+import { getKarachiToday } from "@/lib/date";
 import { searchItems } from "@/lib/queries";
 
+export const metadata = { title: "Explore Campus Gear | BorrowBox @ UVAS" };
 export const dynamic = "force-dynamic";
 
 export default async function ExplorePage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    q?: string;
-    category?: string;
-    pickupPoint?: string;
-    condition?: string;
-    sort?: string;
-  }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const params = await searchParams;
-  const q = params.q ?? "";
-  const category = params.category ?? "All";
-  const pickupPoint = params.pickupPoint ?? "All";
-  const condition = params.condition ?? "All";
-  const sort = params.sort ?? "newest";
-
-  const results = await searchItems({
-    q,
-    category,
-    pickupPoint,
-    condition,
-    sort,
-  });
+  const filters = catalogFilters(await searchParams);
+  const results = await searchItems(filters);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-8 px-4 py-10 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:py-10 sm:px-6 lg:px-8">
       <div>
         <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">
           Explore Campus Gear
@@ -44,11 +29,9 @@ export default async function ExplorePage({
       </div>
 
       <ExploreFilters
-        q={q}
-        category={category}
-        pickupPoint={pickupPoint}
-        condition={condition}
-        sort={sort}
+        key={JSON.stringify(filters)}
+        filters={filters}
+        today={getKarachiToday()}
         resultCount={results.length}
       />
 
@@ -65,14 +48,14 @@ export default async function ExplorePage({
             another UVAS pickup point.
           </p>
           <Link
-            href="/explore"
+            href="/explore" aria-label="Reset catalog filters"
             className="mt-5 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800"
           >
             Reset Filters
           </Link>
         </div>
       ) : (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className={`grid gap-6 sm:grid-cols-2 ${results.length <= 2 ? "mx-auto max-w-4xl" : "lg:grid-cols-3 xl:grid-cols-4"}`}>
           {results.map((item) => (
             <ItemCard key={item.id} item={item} />
           ))}

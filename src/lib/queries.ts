@@ -1,6 +1,9 @@
+import { maskPublicName } from "./privacy";
 import { db } from "@/db";
 import { bookings, items, reviews, user } from "@/db/schema";
-import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import type { CatalogFilters } from "./catalog";
+import { getKarachiToday } from "./date";
+import { and, asc, desc, eq, gte, ilike, inArray, lte, notExists, or, sql } from "drizzle-orm";
 import { ITEM_CATEGORIES } from "./constants";
 import type { ItemCardData } from "@/components/ItemCard";
 
@@ -53,69 +56,40 @@ export async function getCategoryCounts(): Promise<
   }));
 }
 
-export async function getFeaturedItems(limit = 8): Promise<ItemCardData[]> {
-  const rows = await db
-    .select({
-      id: items.id,
-      title: items.title,
-      category: items.category,
-      dailyPricePkr: items.dailyPricePkr,
-      depositPkr: items.depositPkr,
-      condition: items.condition,
-      campusPickupPoint: items.campusPickupPoint,
-      imageUrls: items.imageUrls,
-      isAvailable: items.isAvailable,
-      ownerId: items.ownerId,
-      ownerName: user.name,
-      ownerDepartment: user.department,
-    })
-    .from(items)
-    .innerJoin(user, eq(items.ownerId, user.id))
-    .where(eq(items.isAvailable, true))
-    .orderBy(desc(items.createdAt))
-    .limit(limit);
-
-  const ownerIds = [...new Set(rows.map((r) => r.ownerId))];
-  const ratingsMap = await getUserRatingsMap(ownerIds);
-
-  return rows.map((row) => {
-    const rating = ratingsMap.get(row.ownerId);
-    return {
-      id: row.id,
-      title: row.title,
-      category: row.category,
-      dailyPricePkr: row.dailyPricePkr,
-      depositPkr: row.depositPkr,
-      condition: row.condition,
-      campusPickupPoint: row.campusPickupPoint,
-      imageUrls: row.imageUrls ?? [],
-      isAvailable: row.isAvailable,
-      ownerName: row.ownerName,
-      ownerDepartment: row.ownerDepartment,
-      ownerRating: rating?.average ?? null,
-      ownerReviewCount: rating?.count ?? 0,
-    };
-  });
-}
-
-export interface ExploreFilters {
-  q?: string;
-  category?: string;
-  pickupPoint?: string;
-  condition?: string;
-  sort?: string;
+export function getFeaturedItems(limit = 8) {
+  return searchItems({}, limit);
 }
 
 export async function searchItems(
-  filters: ExploreFilters
+  filters: Partial<CatalogFilters>,
+  limit?: number
 ): Promise<ItemCardData[]> {
   const conditions = [eq(items.isAvailable, true)];
+
+  if (filters.maxDailyPrice) {
+    conditions.push(lte(items.dailyPricePkr, Number(filters.maxDailyPrice)));
+  }
+
+  if (filters.availableFrom || filters.availableTo) {
+    // From alone checks a single day. To alone means today through that date.
+    const start = filters.availableFrom || getKarachiToday();
+    const end = filters.availableTo || start;
+    conditions.push(notExists(
+      db.select({ id: bookings.id }).from(bookings).where(and(
+        eq(bookings.itemId, items.id),
+        inArray(bookings.status, ["approved", "active"]),
+        lte(bookings.startDate, end),
+        gte(bookings.endDate, start)
+      ))
+    ));
+  }
 
   if (filters.q && filters.q.trim()) {
     const pattern = `%${filters.q.trim()}%`;
     const searchCond = or(
       ilike(items.title, pattern),
-      ilike(items.description, pattern)
+      ilike(items.description, pattern),
+      /^cameras?$/i.test(filters.q.trim()) ? ilike(items.title, "%DSLR%") : undefined
     );
     if (searchCond) conditions.push(searchCond);
   }
@@ -139,7 +113,7 @@ export async function searchItems(
       ? desc(items.dailyPricePkr)
       : desc(items.createdAt);
 
-  const rows = await db
+  const query = db
     .select({
       id: items.id,
       title: items.title,
@@ -152,12 +126,14 @@ export async function searchItems(
       isAvailable: items.isAvailable,
       ownerId: items.ownerId,
       ownerName: user.name,
+      ownerVerified: user.isVerifiedStudent,
       ownerDepartment: user.department,
     })
     .from(items)
     .innerJoin(user, eq(items.ownerId, user.id))
     .where(and(...conditions))
-    .orderBy(orderByClause);
+    .orderBy(orderByClause, asc(items.id));
+  const rows = await (limit === undefined ? query : query.limit(limit));
 
   const ownerIds = [...new Set(rows.map((r) => r.ownerId))];
   const ratingsMap = await getUserRatingsMap(ownerIds);
@@ -174,7 +150,8 @@ export async function searchItems(
       campusPickupPoint: row.campusPickupPoint,
       imageUrls: row.imageUrls ?? [],
       isAvailable: row.isAvailable,
-      ownerName: row.ownerName,
+      ownerName: maskPublicName(row.ownerName),
+      ownerVerified: row.ownerVerified,
       ownerDepartment: row.ownerDepartment,
       ownerRating: rating?.average ?? null,
       ownerReviewCount: rating?.count ?? 0,
@@ -198,7 +175,7 @@ export async function getItemDetail(id: string) {
       isAvailable: items.isAvailable,
       createdAt: items.createdAt,
       ownerName: user.name,
-      ownerRollNumber: user.rollNumber,
+      ownerSince: user.createdAt,
       ownerDepartment: user.department,
       ownerVerified: user.isVerifiedStudent,
     })
@@ -212,10 +189,8 @@ export async function getItemDetail(id: string) {
   const [blockedBookings, ownerRatingsMap, itemReviews] = await Promise.all([
     db
       .select({
-        id: bookings.id,
         startDate: bookings.startDate,
         endDate: bookings.endDate,
-        status: bookings.status,
       })
       .from(bookings)
       .where(
@@ -234,7 +209,8 @@ export async function getItemDetail(id: string) {
         createdAt: reviews.createdAt,
         reviewerName: user.name,
         reviewerDepartment: user.department,
-        reviewerRollNumber: user.rollNumber,
+        tags: reviews.tags,
+        itemId: items.id,
         itemTitle: items.title,
       })
       .from(reviews)
@@ -252,10 +228,10 @@ export async function getItemDetail(id: string) {
   };
 
   return {
-    item: row,
+    item: { ...row, ownerName: maskPublicName(row.ownerName) },
     blockedBookings,
     ownerRating,
-    reviews: itemReviews,
+    reviews: itemReviews.map(review => ({ ...review, reviewerName: maskPublicName(review.reviewerName) })),
   };
 }
 
@@ -271,12 +247,9 @@ export async function getDashboardData(userId: string) {
         .select({
           booking: bookings,
           itemTitle: items.title,
-          itemImageUrls: items.imageUrls,
-          itemDailyPricePkr: items.dailyPricePkr,
           renterName: user.name,
           renterRollNumber: user.rollNumber,
           renterDepartment: user.department,
-          renterEmail: user.email,
         })
         .from(bookings)
         .innerJoin(items, eq(bookings.itemId, items.id))
@@ -287,9 +260,6 @@ export async function getDashboardData(userId: string) {
         .select({
           booking: bookings,
           itemTitle: items.title,
-          itemImageUrls: items.imageUrls,
-          itemDailyPricePkr: items.dailyPricePkr,
-          ownerId: items.ownerId,
           ownerName: user.name,
           ownerRollNumber: user.rollNumber,
           ownerDepartment: user.department,
@@ -312,26 +282,35 @@ export async function getDashboardData(userId: string) {
 
   const reviewedBookingIds = new Set(userReviews.map((r) => r.bookingId));
 
-  const incomingBookings = incomingRows.map((r) => ({
-    ...r.booking,
+  // Project each card explicitly before crossing the Server Component boundary.
+  function card(booking: typeof bookings.$inferSelect, name: string, rollNumber: string) {
+    const reveal = ["approved", "active", "returned", "disputed"].includes(booking.status);
+    return {
+      id: booking.id, itemId: booking.itemId,
+      startDate: booking.startDate, endDate: booking.endDate, daysCount: booking.daysCount,
+      subtotalPkr: booking.subtotalPkr, depositPkr: booking.depositPkr,
+      pickupPoint: booking.pickupPoint, paymentMethod: booking.paymentMethod,
+      paymentReference: booking.paymentReference, paymentReceiptUrl: booking.paymentReceiptUrl,
+      depositStatus: booking.depositStatus, status: booking.status, disputeNote: booking.disputeNote,
+      hasReviewed: reviewedBookingIds.has(booking.id),
+      peerName: reveal ? name : maskPublicName(name),
+      peerRollNumber: reveal ? rollNumber : null,
+    };
+  }
+
+  const incomingBookings = incomingRows.map(r => ({
+    ...card(r.booking, r.renterName, r.renterRollNumber),
     itemTitle: r.itemTitle,
-    itemCoverUrl: r.itemImageUrls?.[0] ?? "",
-    renterName: r.renterName,
-    renterRollNumber: r.renterRollNumber,
     renterDepartment: r.renterDepartment,
-    renterEmail: r.renterEmail,
-    hasReviewed: reviewedBookingIds.has(r.booking.id),
+    commissionPkr: r.booking.commissionPkr,
+    ownerPayoutPkr: r.booking.ownerPayoutPkr,
   }));
 
-  const myRentals = rentalRows.map((r) => ({
-    ...r.booking,
+  const myRentals = rentalRows.map(r => ({
+    ...card(r.booking, r.ownerName, r.ownerRollNumber),
     itemTitle: r.itemTitle,
-    itemCoverUrl: r.itemImageUrls?.[0] ?? "",
-    ownerId: r.ownerId,
-    ownerName: r.ownerName,
-    ownerRollNumber: r.ownerRollNumber,
     ownerDepartment: r.ownerDepartment,
-    hasReviewed: reviewedBookingIds.has(r.booking.id),
+    pickupPin: r.booking.status === "approved" ? r.booking.pickupPin : null,
   }));
 
   const settledOrActiveIncoming = incomingBookings.filter(

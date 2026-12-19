@@ -1,7 +1,7 @@
+import Image from "next/image";
 import Link from "next/link";
-import { MapPin, Star, Shield } from "lucide-react";
+import { BadgeCheck, MapPin, Star } from "lucide-react";
 import { formatPkr } from "@/lib/pricing";
-import { VerifiedBadge } from "./VerifiedBadge";
 
 export interface ItemCardData {
   id: string;
@@ -15,6 +15,7 @@ export interface ItemCardData {
   isAvailable: boolean;
   ownerName: string;
   ownerDepartment: string;
+  ownerVerified: boolean;
   ownerRating: number | null;
   ownerReviewCount: number;
 }
@@ -36,7 +37,9 @@ export function ItemCard({ item }: { item: ItemCardData }) {
       className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md"
     >
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100">
-        <img
+        <Image
+          width={640}
+          height={480}
           src={coverImage}
           alt={item.title}
           className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
@@ -56,55 +59,31 @@ export function ItemCard({ item }: { item: ItemCardData }) {
             </span>
           )}
         </div>
-        <div className="absolute bottom-3 right-3 rounded-xl bg-slate-950/85 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-sm">
-          {formatPkr(item.dailyPricePkr)} <span className="font-normal text-slate-300">/ day</span>
-        </div>
       </div>
 
-      <div className="flex flex-1 flex-col justify-between p-4">
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-xs font-semibold uppercase tracking-wider text-emerald-700">
-              {item.category}
-            </span>
-            {item.ownerRating !== null ? (
-              <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-slate-700">
-                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                {item.ownerRating.toFixed(1)}
-                <span className="font-normal text-slate-400">
-                  ({item.ownerReviewCount})
-                </span>
-              </span>
-            ) : (
-              <span className="shrink-0 text-xs text-slate-400">New lender</span>
-            )}
-          </div>
-
-          <h3 className="line-clamp-2 text-base font-bold text-slate-900 group-hover:text-emerald-800">
-            {item.title}
-          </h3>
-
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
-            <span className="inline-flex items-center gap-1 truncate">
-              <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-              <span className="truncate">{item.campusPickupPoint}</span>
-            </span>
-            <span className="inline-flex items-center gap-1 shrink-0 text-slate-500">
-              <Shield className="h-3.5 w-3.5 text-slate-400" />
-              Deposit {formatPkr(item.depositPkr)}
-            </span>
-          </div>
+      <div className="flex flex-1 flex-col p-4 sm:p-5">
+        <h3 className="line-clamp-2 min-h-12 break-words text-base font-bold leading-6 text-slate-900 group-hover:text-emerald-800">
+          {item.title}
+        </h3>
+        <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+          <p className="text-lg font-extrabold tracking-tight text-emerald-800">
+            {formatPkr(item.dailyPricePkr)} <span className="text-sm font-medium text-slate-600">/ day</span>
+          </p>
+          <p className="text-xs text-slate-500">Deposit {formatPkr(item.depositPkr)}</p>
         </div>
-
-        <div className="mt-4 border-t border-slate-100 pt-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-xs font-medium text-slate-700">
-              {item.ownerName}
+        <p className="mt-3 flex items-center gap-1.5 text-sm text-slate-600">
+          <MapPin size={15} className="shrink-0 text-emerald-700" /> {item.campusPickupPoint}
+        </p>
+        <div className="mt-4 flex items-center gap-1.5 border-t border-slate-100 pt-3 text-sm font-semibold text-slate-800">
+          <span className="truncate" title={item.ownerDepartment}>{item.ownerName}</span>
+          {item.ownerVerified && <BadgeCheck aria-label="Verified UVAS student" className="h-4 w-4 shrink-0 fill-emerald-700 text-white" />}
+          <span className="mx-0.5 text-slate-400">·</span>
+          {item.ownerReviewCount > 0 && item.ownerRating !== null ? (
+            <span className="inline-flex shrink-0 items-center gap-1">
+              <Star size={15} className="fill-amber-400 text-amber-500" />
+              {item.ownerRating.toFixed(1)} <span className="font-normal text-slate-500">({item.ownerReviewCount})</span>
             </span>
-          </div>
-          <div className="mt-1.5">
-            <VerifiedBadge department={item.ownerDepartment} compact />
-          </div>
+          ) : <span className="text-slate-500">New</span>}
         </div>
       </div>
     </Link>

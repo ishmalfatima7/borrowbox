@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 import { db } from "@/db";
 import { bookings, items } from "@/db/schema";
-import { getCurrentUser } from "@/lib/auth-server";
+import { getCurrentUser, getStudentMutationError } from "@/lib/auth-server";
 import { itemFormSchema } from "@/lib/validations";
 import { getItemDetail } from "@/lib/queries";
 import { z } from "zod";
@@ -39,10 +39,11 @@ export async function PATCH(
 ) {
   try {
     const user = await getCurrentUser();
-    if (!user) {
+    const accessErr = getStudentMutationError(user);
+    if (accessErr || !user) {
       return NextResponse.json(
-        { error: "Authentication required." },
-        { status: 401 }
+        { error: accessErr?.error ?? "Authentication required." },
+        { status: accessErr?.status ?? 401 }
       );
     }
 
@@ -108,10 +109,11 @@ export async function DELETE(
 ) {
   try {
     const user = await getCurrentUser();
-    if (!user) {
+    const accessErr = getStudentMutationError(user);
+    if (accessErr || !user) {
       return NextResponse.json(
-        { error: "Authentication required." },
-        { status: 401 }
+        { error: accessErr?.error ?? "Authentication required." },
+        { status: accessErr?.status ?? 401 }
       );
     }
 
@@ -139,7 +141,10 @@ export async function DELETE(
       .where(
         and(
           eq(bookings.itemId, id),
-          inArray(bookings.status, ["approved", "active"])
+          or(
+            inArray(bookings.status, ["approved", "active"]),
+            and(eq(bookings.status, "disputed"), eq(bookings.depositStatus, "held"))
+          )
         )
       )
       .limit(1);

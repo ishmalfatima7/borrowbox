@@ -4,6 +4,7 @@ import {
   ITEM_CATEGORIES,
   ITEM_CONDITIONS,
   PAYMENT_METHODS,
+  REVIEW_TAGS,
   UVAS_DEPARTMENTS,
   UVAS_EMAIL_DOMAIN,
   UVAS_EMAIL_ERROR,
@@ -75,25 +76,32 @@ export const itemFormSchema = z.object({
     errorMap: () => ({ message: "Select an official UVAS campus pickup point." }),
   }),
   imageUrls: z
-    .array(z.string().url("Invalid image URL."))
+    .array(z.union([
+      z.enum(["/images/canon-200d.webp", "/images/epson-projector.webp"]),
+      z.string().url("Invalid image URL.").startsWith("https://"),
+    ]))
     .min(1, "Please upload at least 1 photo of your item.")
     .max(6, "Maximum 6 photos per listing."),
   isAvailable: z.boolean().optional().default(true),
 });
 
-const isoDateRegex = /^\d{4}-\d{2}-\d{2}$/;
+const isoDate = z.string().date("Enter a valid calendar date.");
 
 export const createBookingSchema = z
   .object({
     itemId: z.string().min(1, "Item ID is required."),
-    startDate: z.string().regex(isoDateRegex, "Invalid start date format."),
-    endDate: z.string().regex(isoDateRegex, "Invalid end date format."),
+    startDate: isoDate,
+    endDate: isoDate,
     pickupPoint: z.enum(CAMPUS_PICKUP_POINTS, {
       errorMap: () => ({ message: "Please select an official UVAS pickup point." }),
     }),
     paymentMethod: z.enum(PAYMENT_METHODS, {
       errorMap: () => ({ message: "Please select a payment method." }),
     }),
+    rulesAccepted: z.literal(true, {
+      errorMap: () => ({ message: "Please agree to the rental, cancellation & deposit rules." }),
+    }),
+    paymentReceiptUrl: z.string().max(512).nullish(),
     paymentReference: z
       .string()
       .trim()
@@ -101,13 +109,22 @@ export const createBookingSchema = z
       .optional()
       .nullable(),
   })
+  .refine((data) => data.paymentMethod === "Cash on Campus Handover" || !!data.paymentReference, {
+    message: "Enter the transaction reference ID.",
+    path: ["paymentReference"],
+  })
   .refine((data) => data.endDate >= data.startDate, {
     message: "Return date must be on or after the pickup date.",
     path: ["endDate"],
   });
 
 export const bookingActionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("cancel") }),
   z.object({ action: z.literal("approve") }),
+  z.object({
+    action: z.literal("handover"),
+    pickupPin: z.string().regex(/^\d{4}$/, "Enter the four-digit Meetup PIN."),
+  }),
   z.object({ action: z.literal("decline") }),
   z.object({
     action: z.literal("return"),
@@ -129,6 +146,7 @@ export const bookingActionSchema = z.discriminatedUnion("action", [
 
 export const createReviewSchema = z.object({
   bookingId: z.string().min(1, "Booking ID is required."),
+  tags: z.array(z.enum(REVIEW_TAGS)).max(REVIEW_TAGS.length).default([]).transform(tags => [...new Set(tags)]),
   rating: z.coerce
     .number()
     .int()

@@ -16,7 +16,9 @@ export const user = pgTable("user", {
   image: text("image"),
   rollNumber: text("roll_number").default("").notNull(),
   department: text("department").default("BBA / Business School").notNull(),
-  isVerifiedStudent: boolean("is_verified_student").default(true).notNull(),
+  isVerifiedStudent: boolean("is_verified_student").default(false).notNull(),
+  role: text("role").default("student").notNull(),
+  isSuspended: boolean("is_suspended").default(false).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at")
     .defaultNow()
@@ -111,6 +113,10 @@ export const bookings = pgTable("bookings", {
   status: text("status").notNull(),
   conditionConfirmed: boolean("condition_confirmed").default(false).notNull(),
   disputeNote: text("dispute_note"),
+  pickupPin: text("pickup_pin"),
+  handedOverAt: timestamp("handed_over_at"),
+  returnedAt: timestamp("returned_at"),
+  paymentReceiptUrl: text("payment_receipt_url"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -129,6 +135,7 @@ export const reviews = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     rating: integer("rating").notNull(),
     comment: text("comment").notNull(),
+    tags: jsonb("tags").$type<string[]>().default([]).notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
@@ -139,7 +146,20 @@ export const reviews = pgTable(
   ]
 );
 
+export const adminAuditLogs = pgTable("admin_audit_logs", {
+  id: text("id").primaryKey(),
+  adminId: text("admin_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  action: text("action").notNull(),
+  targetType: text("target_type").notNull(),
+  targetId: text("target_id").notNull(),
+  details: text("details"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 export type UserRecord = typeof user.$inferSelect;
 export type ItemRecord = typeof items.$inferSelect;
 export type BookingRecord = typeof bookings.$inferSelect;
 export type ReviewRecord = typeof reviews.$inferSelect;
+export type AdminAuditLogRecord = typeof adminAuditLogs.$inferSelect;

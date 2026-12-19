@@ -27,6 +27,12 @@ export const ITEM_CONDITIONS = ["Like New", "Good", "Fair"] as const;
 
 export type ItemCondition = (typeof ITEM_CONDITIONS)[number];
 
+export const CONDITION_HELP: Record<string, string> = {
+  "Like New": "Fully functional with little or no visible wear.",
+  Good: "Fully functional with light signs of use.",
+  Fair: "Works as described with noticeable wear or cosmetic marks.",
+};
+
 export const UVAS_DEPARTMENTS = [
   "BBA / Business School",
   "DVM",
@@ -46,12 +52,20 @@ export const PAYMENT_METHODS = [
 
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
+export const REVIEW_TAGS = [
+  "Good condition",
+  "Punctual return",
+  "Smooth campus handover",
+  "Great communication",
+] as const;
+
 export const BOOKING_STATUSES = [
   "requested",
   "approved",
   "active",
   "returned",
   "declined",
+  "cancelled",
   "disputed",
 ] as const;
 

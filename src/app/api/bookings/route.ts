@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { bookings, items } from "@/db/schema";
-import { getCurrentUser } from "@/lib/auth-server";
+import { getCurrentUser, getStudentMutationError } from "@/lib/auth-server";
+import { getKarachiToday } from "@/lib/date";
+import { receiptSource } from "@/lib/receipts";
 import { createBookingSchema } from "@/lib/validations";
 import {
   calculateBookingPricing,
@@ -13,10 +15,14 @@ import {
 export async function POST(request: Request) {
   try {
     const user = await getCurrentUser();
-    if (!user) {
+    const accessErr = getStudentMutationError(
+      user,
+      "Please sign in to request a rental."
+    );
+    if (accessErr || !user) {
       return NextResponse.json(
-        { error: "Please sign in to request a rental." },
-        { status: 401 }
+        { error: accessErr?.error ?? "Authentication required." },
+        { status: accessErr?.status ?? 401 }
       );
     }
 
@@ -39,14 +45,14 @@ export async function POST(request: Request) {
       pickupPoint,
       paymentMethod,
       paymentReference,
+      paymentReceiptUrl,
     } = parsed.data;
 
-    // Allow dates starting from today in PKT (UTC+5)
-    const pktToday = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Karachi",
-    }).format(new Date());
+    if (paymentReceiptUrl && !receiptSource(paymentReceiptUrl, user.id)) {
+      return NextResponse.json({ error: "Upload a valid payment receipt." }, { status: 400 });
+    }
 
-    if (startDate < pktToday) {
+    if (startDate < getKarachiToday()) {
       return NextResponse.json(
         { error: "Pickup date cannot be in the past." },
         { status: 400 }
@@ -142,12 +148,16 @@ export async function POST(request: Request) {
         pickupPoint,
         paymentMethod,
         paymentReference: cleanRef,
+        paymentReceiptUrl: isCash ? null : paymentReceiptUrl,
         paymentStatus,
         depositStatus: "unpaid",
         status: "requested",
         conditionConfirmed: false,
       })
-      .returning();
+      .returning({
+        id: bookings.id, status: bookings.status, subtotalPkr: bookings.subtotalPkr,
+        depositPkr: bookings.depositPkr, paymentReceiptUrl: bookings.paymentReceiptUrl,
+      });
 
     return NextResponse.json({ booking: created }, { status: 201 });
   } catch (error) {

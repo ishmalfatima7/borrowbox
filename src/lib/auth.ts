@@ -38,8 +38,20 @@ export const auth = betterAuth({
       isVerifiedStudent: {
         type: "boolean",
         required: false,
-        defaultValue: true,
-        input: true,
+        defaultValue: false,
+        input: false,
+      },
+      role: {
+        type: "string",
+        required: false,
+        defaultValue: "student",
+        input: false,
+      },
+      isSuspended: {
+        type: "boolean",
+        required: false,
+        defaultValue: false,
+        input: false,
       },
     },
   },
@@ -57,7 +69,8 @@ export const auth = betterAuth({
             data: {
               ...user,
               email: normalizedEmail,
-              isVerifiedStudent: true,
+              role: "student",
+              isSuspended: false,
             },
           };
         },

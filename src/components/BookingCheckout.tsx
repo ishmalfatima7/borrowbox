@@ -7,7 +7,6 @@ import {
   Calendar,
   MapPin,
   Wallet,
-  ShieldCheck,
   AlertTriangle,
   CheckCircle2,
   Loader2,
@@ -19,14 +18,13 @@ import {
   calculateDaysCount,
   datesOverlap,
   formatPkr,
-  getTodayIsoDate,
 } from "@/lib/pricing";
 
+import { getKarachiToday, getNextKarachiDays } from "@/lib/date";
+
 interface BlockedRange {
-  id: string;
   startDate: string;
   endDate: string;
-  status: string;
 }
 
 interface BookingCheckoutProps {
@@ -36,7 +34,9 @@ interface BookingCheckoutProps {
   defaultPickupPoint: string;
   isAvailable: boolean;
   isOwner: boolean;
+  isAdmin: boolean;
   isLoggedIn: boolean;
+  needsVerification: boolean;
   blockedBookings: BlockedRange[];
 }
 
@@ -47,11 +47,13 @@ export function BookingCheckout({
   defaultPickupPoint,
   isAvailable,
   isOwner,
+  isAdmin,
   isLoggedIn,
+  needsVerification,
   blockedBookings,
 }: BookingCheckoutProps) {
   const router = useRouter();
-  const today = useMemo(() => getTodayIsoDate(), []);
+  const today = getKarachiToday();
 
   // Pick a clean default date that avoids blocked ranges if possible
   const initialStart = useMemo(() => {
@@ -72,24 +74,19 @@ export function BookingCheckout({
   const [paymentMethod, setPaymentMethod] = useState<string>(
     PAYMENT_METHODS[0]
   );
+  const [receipt, setReceipt] = useState<File | null>(null);
   const [paymentReference, setPaymentReference] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successId, setSuccessId] = useState<string | null>(null);
 
-  // Upcoming 28-day visual availability strip
-  const upcomingDays = useMemo(() => {
-    const list: Array<{ date: string; label: string; isBlocked: boolean }> = [];
-    for (let i = 0; i < 21; i++) {
-      const dateStr = addDaysIsoDate(today, i);
-      const isBlocked = blockedBookings.some((b) =>
-        datesOverlap(b.startDate, b.endDate, dateStr, dateStr)
-      );
-      const [, m, d] = dateStr.split("-");
-      list.push({ date: dateStr, label: `${d}/${m}`, isBlocked });
-    }
-    return list;
-  }, [today, blockedBookings]);
+  const upcomingDays = getNextKarachiDays(21).map(day => ({
+    date: day.iso,
+    label: day.dayShort + " " + day.dayNum,
+    month: day.monthShort,
+    isBlocked: blockedBookings.some(b => datesOverlap(b.startDate, b.endDate, day.iso, day.iso)),
+  }));
+  const months = [...new Set(upcomingDays.map(day => day.month))].join(" – ");
 
   const dateError = useMemo(() => {
     if (!startDate || !endDate) return "Select both pickup and return dates.";
@@ -132,8 +129,26 @@ export function BookingCheckout({
       return;
     }
 
+    const rulesAccepted = new FormData(e.currentTarget as HTMLFormElement).has("rulesAccepted");
     setSubmitting(true);
     try {
+      let paymentReceiptUrl: string | null = null;
+      if (receipt && isDigitalWallet) {
+        if (receipt.size > 4 * 1024 * 1024) {
+          setError("Choose a receipt under 4 MB.");
+          return;
+        }
+        const form = new FormData();
+        form.set("file", receipt);
+        form.set("purpose", "receipt");
+        const upload = await fetch("/api/upload", { method: "POST", body: form });
+        const result = await upload.json();
+        if (!upload.ok) {
+          setError(result.error || "Receipt upload failed.");
+          return;
+        }
+        paymentReceiptUrl = result.url;
+      }
       const res = await fetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -143,6 +158,8 @@ export function BookingCheckout({
           endDate,
           pickupPoint,
           paymentMethod,
+          paymentReceiptUrl,
+          rulesAccepted,
           paymentReference: isDigitalWallet ? paymentReference : null,
         }),
       });
@@ -161,8 +178,8 @@ export function BookingCheckout({
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-      <div className="flex items-baseline justify-between border-b border-slate-100 pb-4">
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-1 border-b border-slate-100 pb-4">
         <div>
           <span className="text-2xl font-extrabold text-slate-900">
             {formatPkr(dailyPricePkr)}
@@ -179,7 +196,7 @@ export function BookingCheckout({
         <div className="mb-2 flex items-center justify-between text-xs">
           <span className="flex items-center gap-1.5 font-semibold text-slate-700">
             <Calendar className="h-3.5 w-3.5 text-emerald-600" />
-            Next 21 Days Availability
+            {months} · 21 days (PKT)
           </span>
           <div className="flex items-center gap-2 text-[11px] text-slate-500">
             <span className="inline-flex items-center gap-1">
@@ -192,7 +209,7 @@ export function BookingCheckout({
             </span>
           </div>
         </div>
-        <div className="grid grid-cols-7 gap-1.5">
+        <div className="grid grid-cols-7 gap-1">
           {upcomingDays.map((d) => {
             const isSelected =
               !d.isBlocked && d.date >= startDate && d.date <= endDate;
@@ -203,16 +220,17 @@ export function BookingCheckout({
                 disabled={d.isBlocked}
                 onClick={() => {
                   setStartDate(d.date);
-                  if (endDate < d.date) setEndDate(d.date);
+                  setEndDate(d.date);
                 }}
                 title={
                   d.isBlocked
                     ? `${d.date} — Already booked`
                     : `${d.date} — Click to set pickup date`
                 }
-                className={`rounded-lg border py-1.5 text-[11px] font-medium transition ${
+                aria-label={d.label + " " + d.month + (d.isBlocked ? ", booked" : ", available")}
+                className={`min-h-[44px] rounded-lg border py-1.5 text-[11px] font-medium transition ${
                   d.isBlocked
-                    ? "cursor-not-allowed border-rose-200 bg-rose-50 text-rose-400 line-through"
+                    ? "cursor-not-allowed border-rose-200 bg-rose-50 text-rose-800 line-through bg-[repeating-linear-gradient(135deg,transparent_0px,transparent_4px,#ffe4e6_4px,#ffe4e6_7px)]"
                     : isSelected
                     ? "border-emerald-700 bg-emerald-700 font-bold text-white"
                     : "border-emerald-200 bg-emerald-50/60 text-emerald-800 hover:bg-emerald-100"
@@ -233,7 +251,42 @@ export function BookingCheckout({
         )}
       </div>
 
-      {successId ? (
+      <details className="mt-4 rounded-xl border border-slate-200 px-3 text-xs text-slate-700">
+        <summary className="min-h-[44px] cursor-pointer py-3.5 font-bold text-emerald-900">
+          Deposit &amp; Safe Return Rules
+        </summary>
+        <div className="space-y-2 pb-4 leading-relaxed">
+          <p>Light marks from normal use are fine. Broken parts, liquid damage and missing accessories may lead to deductions.</p>
+          <p>The owner has 24 hours to inspect the return. A safe return releases the deposit. In a dispute, the deposit stays on hold until an admin reviews it.</p>
+          <Link href="/policy" target="_blank" className="font-semibold text-emerald-800 underline">
+            Rental &amp; Deposit Policy
+          </Link>
+        </div>
+      </details>
+
+      {isAvailable && !isOwner && !isAdmin && !successId && (
+        <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2 border-t border-slate-200 bg-white/95 px-4 pt-3 pb-[calc(.75rem+env(safe-area-inset-bottom))] shadow-[0_-6px_24px_rgba(15,23,42,0.07)] backdrop-blur lg:hidden">
+          <span className="text-sm font-extrabold text-emerald-900">
+            {formatPkr(dailyPricePkr)}<span className="text-xs font-medium">/day</span>
+          </span>
+          <a href="#booking-card" className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-emerald-700 px-4 text-center text-sm font-semibold text-white"
+            onClick={event => {
+              const card = document.getElementById("booking-card");
+              if (!card) return;
+              event.preventDefault();
+              card.focus({ preventScroll: true });
+              card.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+            }}>
+            Request to Borrow
+          </a>
+        </div>
+      )}
+
+      {isAdmin ? (
+        <Link href="/admin" className="mt-4 block rounded-xl bg-slate-900 py-3 text-center text-sm font-bold text-white">
+          Return to Admin Console
+        </Link>
+      ) : successId ? (
         <div className="mt-5 space-y-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
           <div className="flex items-start gap-2.5">
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
@@ -281,7 +334,7 @@ export function BookingCheckout({
           This listing is currently paused by its owner and cannot be booked.
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4 pb-16 lg:pb-0">
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label
@@ -318,7 +371,7 @@ export function BookingCheckout({
                 name="endDate"
                 type="date"
                 autoComplete="off"
-                min={startDate || today}
+                min={startDate > today ? startDate : today}
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
                 required
@@ -340,7 +393,7 @@ export function BookingCheckout({
               className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-700"
             >
               <MapPin className="h-3.5 w-3.5 text-emerald-600" />
-              UVAS Campus Pickup Point
+              Preferred UVAS pickup point (owner confirms)
             </label>
             <select
               id="booking-pickup-point"
@@ -362,7 +415,7 @@ export function BookingCheckout({
           <div>
             <span className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
               <Wallet className="h-3.5 w-3.5 text-emerald-600" />
-              Campus Payment Method (Simulated)
+              Campus Payment Method
             </span>
             <div className="grid grid-cols-1 gap-2">
               {PAYMENT_METHODS.map((method) => {
@@ -386,15 +439,15 @@ export function BookingCheckout({
                         autoComplete="off"
                         value={method}
                         checked={active}
-                        onChange={() => setPaymentMethod(method)}
+                        onChange={() => { setPaymentMethod(method); setReceipt(null); setPaymentReference(""); }}
                         className="h-3.5 w-3.5 text-emerald-700 focus:ring-emerald-600"
                       />
                       {method}
                     </span>
-                    <span className="text-[11px] text-slate-500">
+                    <span className="rounded-full bg-slate-100 px-2 py-1 text-[11px] text-slate-700">
                       {method === "Cash on Campus Handover"
                         ? "Pay at pickup"
-                        : "Instant sim"}
+                        : "Demo"}
                     </span>
                   </label>
                 );
@@ -403,61 +456,53 @@ export function BookingCheckout({
           </div>
 
           {isDigitalWallet && (
-            <div>
-              <label
-                htmlFor="booking-payment-ref"
-                className="mb-1 block text-xs font-semibold text-slate-700"
-              >
-                {paymentMethod} Txn Reference ID (Optional)
+            <div key={paymentMethod} className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-950">
+              <div>
+                <h3 className="font-bold">BorrowBox UVAS Escrow Account</h3>
+                <p className="mt-1">{paymentMethod} · UVAS-DEMO · {formatPkr(pricing.totalDuePkr)}</p>
+                <p className="mt-1">Simulation only. Do not send money or upload real financial details.</p>
+              </div>
+              <label className="block font-semibold">Transaction Reference ID
+                <input name="paymentReference" required maxLength={80} value={paymentReference}
+                  onChange={e => setPaymentReference(e.target.value)} placeholder="e.g. TXN-9843120"
+                  className="mt-1 w-full rounded-lg border px-3 py-2 font-normal" />
               </label>
-              <input
-                id="booking-payment-ref"
-                name="paymentReference"
-                type="text"
-                autoComplete="off"
-                value={paymentReference}
-                onChange={(e) => setPaymentReference(e.target.value)}
-                placeholder="e.g. TXN-9843120"
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
-              />
+              <label className="block font-semibold">Payment receipt screenshot (optional)
+                <input type="file" accept="image/jpeg,image/png,image/webp"
+                  onChange={e => setReceipt(e.target.files?.[0] ?? null)}
+                  className="mt-1 block w-full text-xs font-normal file:mr-2 file:rounded-lg file:border file:bg-white file:p-2" />
+                <span className="mt-1 block font-normal">JPEG, PNG or WebP up to 4 MB</span>
+              </label>
             </div>
           )}
 
-          {/* Live Checkout Breakdown */}
-          <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">
-            <div className="flex justify-between text-slate-700">
-              <span>
-                {formatPkr(dailyPricePkr)} × {pricing.daysCount}{" "}
-                {pricing.daysCount === 1 ? "day" : "days"}
-              </span>
-              <span className="font-semibold">
-                {formatPkr(pricing.subtotalPkr)}
-              </span>
+          <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700">
+            <div className="flex justify-between gap-2">
+              <span>Rental ({pricing.daysCount} {pricing.daysCount === 1 ? "day" : "days"} × {formatPkr(dailyPricePkr)})</span>
+              <span>{formatPkr(pricing.subtotalPkr)}</span>
             </div>
-            <div className="flex justify-between text-slate-600">
-              <span>Platform Fee (12%)</span>
-              <span>{formatPkr(pricing.commissionPkr)}</span>
+            <div className="flex justify-between gap-2">
+              <span>Refundable security deposit</span><span>{formatPkr(depositPkr)}</span>
             </div>
-            <div className="flex justify-between text-slate-600">
-              <span>Net Owner Payout</span>
-              <span className="font-medium text-emerald-700">
-                {formatPkr(pricing.ownerPayoutPkr)}
-              </span>
+            <div className="flex justify-between gap-2 border-t pt-2 text-sm font-bold text-slate-900">
+              <span>Total due</span><span>{formatPkr(pricing.totalDuePkr)}</span>
             </div>
-            <div className="flex justify-between text-slate-700">
-              <span>Security Deposit</span>
-              <span className="font-semibold">
-                {formatPkr(pricing.depositPkr)}
-              </span>
+            <div className="flex justify-between gap-2">
+              <span>Returned after safe return</span><span>− {formatPkr(depositPkr)}</span>
             </div>
-            <p className="flex items-center gap-1 rounded-lg bg-emerald-100/70 px-2.5 py-1.5 text-[11px] font-medium text-emerald-800">
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-              Security deposit is 100% refundable upon safe return
-            </p>
-            <div className="flex justify-between border-t border-slate-200 pt-2.5 text-sm font-bold text-slate-900">
-              <span>Total Due</span>
-              <span>{formatPkr(pricing.totalDuePkr)}</span>
+            <div className="flex justify-between gap-2 font-bold text-emerald-800">
+              <span>Your net rental cost</span><span>{formatPkr(pricing.subtotalPkr)}</span>
             </div>
+            <p className="pt-1 italic leading-relaxed">No extra buyer fees — BorrowBox&apos;s 12% service fee is covered by the owner.</p>
+          </div>
+
+          <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-relaxed text-amber-950">
+            <h3 className="font-bold">Booking &amp; Cancellation Rules</h3>
+            <p>Free cancellation while pending / up to 24h before pickup. Late returns incur an extra daily rental charge deducted from the refundable deposit.</p>
+            <label className="flex items-start gap-2 font-semibold">
+              <input type="checkbox" name="rulesAccepted" required className="mt-1 accent-emerald-700" />
+              <span>I agree to the <Link href="/policy" target="_blank" className="underline">rental, cancellation &amp; deposit rules</Link></span>
+            </label>
           </div>
 
           {error && (
@@ -466,7 +511,11 @@ export function BookingCheckout({
             </p>
           )}
 
-          {isLoggedIn ? (
+          {needsVerification ? (
+            <Link className="block rounded-xl bg-emerald-700 py-3 text-center text-sm font-semibold text-white" href="/verify-email">
+              Verify email to borrow
+            </Link>
+          ) : isLoggedIn ? (
             <button
               type="submit"
               disabled={submitting || Boolean(dateError)}

@@ -1,10 +1,17 @@
-import { NextResponse } from "next/server";
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { randomInt } from "node:crypto";
+import { and, eq, gte, inArray, lte, ne, notExists } from "drizzle-orm";
 import { db } from "@/db";
 import { bookings, items } from "@/db/schema";
-import { getCurrentUser } from "@/lib/auth-server";
+import { getCurrentUser, getStudentMutationError } from "@/lib/auth-server";
+import { allowCodeAttempt } from "@/lib/code-attempts";
 import { bookingActionSchema } from "@/lib/validations";
-import { datesOverlap } from "@/lib/pricing";
+
+const fail = (error: string, status = 400) => Response.json({ error }, { status });
+const resultFields = {
+  id: bookings.id, status: bookings.status, depositStatus: bookings.depositStatus,
+  handedOverAt: bookings.handedOverAt, returnedAt: bookings.returnedAt,
+  conditionConfirmed: bookings.conditionConfirmed,
+};
 
 export async function PATCH(
   request: Request,
@@ -12,168 +19,75 @@ export async function PATCH(
 ) {
   try {
     const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json(
-        { error: "Authentication required." },
-        { status: 401 }
-      );
-    }
+    const access = getStudentMutationError(user);
+    if (!user || access) return fail(access?.error ?? "Authentication required.", access?.status ?? 401);
 
     const { id } = await params;
-    const [row] = await db
-      .select({
-        booking: bookings,
-        ownerId: items.ownerId,
-      })
-      .from(bookings)
-      .innerJoin(items, eq(bookings.itemId, items.id))
-      .where(eq(bookings.id, id))
-      .limit(1);
-
-    if (!row) {
-      return NextResponse.json(
-        { error: "Booking not found." },
-        { status: 404 }
-      );
-    }
-
-    if (row.ownerId !== user.id) {
-      return NextResponse.json(
-        { error: "Only the item owner can manage this booking." },
-        { status: 403 }
-      );
-    }
-
-    const body = await request.json();
-    const parsed = bookingActionSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        {
-          error: parsed.error.errors[0]?.message ?? "Invalid booking action.",
-        },
-        { status: 400 }
-      );
-    }
+    const parsed = bookingActionSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return fail(parsed.error.errors[0]?.message ?? "Invalid booking action.");
+    const data = parsed.data;
+    const [row] = await db.select({ booking: bookings, ownerId: items.ownerId })
+      .from(bookings).innerJoin(items, eq(bookings.itemId, items.id))
+      .where(eq(bookings.id, id)).limit(1);
+    if (!row) return fail("Booking not found.", 404);
 
     const current = row.booking;
-    const actionData = parsed.data;
+    if (data.action === "cancel" ? current.renterId !== user.id : row.ownerId !== user.id) {
+      return fail("You cannot perform this booking action.", 403);
+    }
+    const expected = data.action === "handover" ? "approved"
+      : data.action === "return" || data.action === "dispute" ? "active" : "requested";
+    if (current.status !== expected) return fail("This action requires a " + expected + " booking.");
 
-    if (actionData.action === "approve") {
-      if (current.status !== "requested") {
-        return NextResponse.json(
-          { error: "Only pending requests can be approved." },
-          { status: 400 }
-        );
-      }
-
-      const otherActive = await db
-        .select({
-          id: bookings.id,
-          startDate: bookings.startDate,
-          endDate: bookings.endDate,
-        })
-        .from(bookings)
-        .where(
-          and(
-            eq(bookings.itemId, current.itemId),
-            ne(bookings.id, current.id),
-            inArray(bookings.status, ["approved", "active"])
-          )
-        );
-
-      const conflict = otherActive.some((b) =>
-        datesOverlap(b.startDate, b.endDate, current.startDate, current.endDate)
-      );
-
-      if (conflict) {
-        return NextResponse.json(
-          {
-            error:
-              "Cannot approve: these dates now overlap with another active rental.",
-          },
-          { status: 409 }
-        );
-      }
-
-      const [updated] = await db
-        .update(bookings)
-        .set({
-          status: "active",
-          depositStatus: "held",
-        })
-        .where(eq(bookings.id, current.id))
-        .returning();
-
-      return NextResponse.json({ booking: updated }, { status: 200 });
+    // Compare the status again on write so cancellation, approval and return
+    // cannot overwrite a simultaneous transition.
+    const unchanged = and(eq(bookings.id, id), eq(bookings.status, expected));
+    if (data.action === "approve") {
+      const overlap = db.select({ id: bookings.id }).from(bookings).where(and(
+        eq(bookings.itemId, current.itemId), ne(bookings.id, id),
+        inArray(bookings.status, ["approved", "active"]),
+        lte(bookings.startDate, current.endDate), gte(bookings.endDate, current.startDate)
+      ));
+      // Separate statements in one Neon transaction. Competing approvals lock
+      // the same listing before taking a fresh snapshot for the overlap check.
+      const [, [booking]] = await db.batch([
+        db.select({ id: items.id }).from(items).where(eq(items.id, current.itemId)).for("update"),
+        db.update(bookings).set({
+          status: "approved", depositStatus: "unpaid", pickupPin: randomInt(1000, 10000).toString(),
+        }).where(and(unchanged, notExists(overlap))).returning(resultFields),
+      ]);
+      if (!booking) return fail("The request changed or overlaps a confirmed rental.", 409);
+      return Response.json({ booking });
     }
 
-    if (actionData.action === "decline") {
-      if (current.status !== "requested") {
-        return NextResponse.json(
-          { error: "Only pending requests can be declined." },
-          { status: 400 }
-        );
-      }
-
-      const [updated] = await db
-        .update(bookings)
-        .set({
-          status: "declined",
-        })
-        .where(eq(bookings.id, current.id))
-        .returning();
-
-      return NextResponse.json({ booking: updated }, { status: 200 });
+    let changes: Partial<typeof bookings.$inferInsert>;
+    switch (data.action) {
+      case "decline":
+        changes = { status: "declined", depositStatus: "unpaid" };
+        break;
+      case "cancel":
+        changes = { status: "cancelled", depositStatus: "unpaid" };
+        break;
+      case "handover":
+        if (!await allowCodeAttempt("handover:" + id)) {
+          return fail("Too many PIN attempts. Try again in 10 minutes.", 429);
+        }
+        if (data.pickupPin !== current.pickupPin) return fail("Incorrect Meetup PIN.");
+        changes = { status: "active", depositStatus: "held", handedOverAt: new Date(), pickupPin: null };
+        break;
+      case "return":
+        changes = { status: "returned", depositStatus: "released", conditionConfirmed: true, returnedAt: new Date() };
+        break;
+      case "dispute":
+        changes = { status: "disputed", depositStatus: "held", disputeNote: data.disputeNote };
+        break;
     }
-
-    if (actionData.action === "return") {
-      if (current.status !== "active" && current.status !== "approved") {
-        return NextResponse.json(
-          { error: "Only active rentals can be marked as returned." },
-          { status: 400 }
-        );
-      }
-
-      const [updated] = await db
-        .update(bookings)
-        .set({
-          status: "returned",
-          conditionConfirmed: true,
-          depositStatus: "released",
-        })
-        .where(eq(bookings.id, current.id))
-        .returning();
-
-      return NextResponse.json({ booking: updated }, { status: 200 });
-    }
-
-    if (actionData.action === "dispute") {
-      if (current.status !== "active" && current.status !== "approved") {
-        return NextResponse.json(
-          { error: "Only active rentals can be marked as disputed." },
-          { status: 400 }
-        );
-      }
-
-      const [updated] = await db
-        .update(bookings)
-        .set({
-          status: "disputed",
-          depositStatus: "deducted",
-          disputeNote: actionData.disputeNote,
-        })
-        .where(eq(bookings.id, current.id))
-        .returning();
-
-      return NextResponse.json({ booking: updated }, { status: 200 });
-    }
-
-    return NextResponse.json({ error: "Unsupported action." }, { status: 400 });
-  } catch (error) {
-    console.error("PATCH /api/bookings/[id] error:", error);
-    return NextResponse.json(
-      { error: "Failed to update booking." },
-      { status: 500 }
-    );
+    const [booking] = await db.update(bookings).set(changes)
+      .where(and(unchanged, data.action === "handover" ? eq(bookings.pickupPin, data.pickupPin) : undefined))
+      .returning(resultFields);
+    if (!booking) return fail("Booking changed. Refresh and try again.", 409);
+    return Response.json({ booking });
+  } catch {
+    return fail("Failed to update booking.", 500);
   }
 }

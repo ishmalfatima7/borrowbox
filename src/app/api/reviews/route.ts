@@ -2,16 +2,17 @@ import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { bookings, items, reviews } from "@/db/schema";
-import { getCurrentUser } from "@/lib/auth-server";
+import { getCurrentUser, getStudentMutationError } from "@/lib/auth-server";
 import { createReviewSchema } from "@/lib/validations";
 
 export async function POST(request: Request) {
   try {
     const user = await getCurrentUser();
-    if (!user) {
+    const accessErr = getStudentMutationError(user);
+    if (accessErr || !user) {
       return NextResponse.json(
-        { error: "Authentication required." },
-        { status: 401 }
+        { error: accessErr?.error ?? "Authentication required." },
+        { status: accessErr?.status ?? 401 }
       );
     }
 
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { bookingId, rating, comment } = parsed.data;
+    const { bookingId, rating, comment, tags } = parsed.data;
 
     const [row] = await db
       .select({
@@ -91,6 +92,7 @@ export async function POST(request: Request) {
         revieweeId,
         rating,
         comment,
+        tags,
       })
       .returning();
 

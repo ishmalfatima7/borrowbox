@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -25,82 +26,28 @@ import { formatPkr } from "@/lib/pricing";
 import { VerifiedBadge } from "./VerifiedBadge";
 import type { ItemRecord } from "@/db/schema";
 
-interface IncomingBookingItem {
-  id: string;
-  itemId: string;
-  itemTitle: string;
-  itemCoverUrl: string;
-  renterId: string;
-  renterName: string;
-  renterRollNumber: string;
-  renterDepartment: string;
-  renterEmail: string;
-  startDate: string;
-  endDate: string;
-  daysCount: number;
-  subtotalPkr: number;
-  commissionPkr: number;
-  ownerPayoutPkr: number;
-  depositPkr: number;
-  pickupPoint: string;
-  paymentMethod: string;
-  paymentReference: string | null;
-  paymentStatus: string;
-  depositStatus: string;
-  status: string;
-  conditionConfirmed: boolean;
-  disputeNote: string | null;
-  hasReviewed: boolean;
-}
+import { REVIEW_TAGS } from "@/lib/constants";
+import type { getDashboardData } from "@/lib/queries";
 
-interface RentalBookingItem {
-  id: string;
-  itemId: string;
-  itemTitle: string;
-  itemCoverUrl: string;
-  ownerId: string;
-  ownerName: string;
-  ownerRollNumber: string;
-  ownerDepartment: string;
-  startDate: string;
-  endDate: string;
-  daysCount: number;
-  subtotalPkr: number;
-  commissionPkr: number;
-  ownerPayoutPkr: number;
-  depositPkr: number;
-  pickupPoint: string;
-  paymentMethod: string;
-  paymentReference: string | null;
-  paymentStatus: string;
-  depositStatus: string;
-  status: string;
-  conditionConfirmed: boolean;
-  disputeNote: string | null;
-  hasReviewed: boolean;
-}
+type DashboardData = Awaited<ReturnType<typeof getDashboardData>>;
+type IncomingBookingItem = DashboardData["incomingBookings"][number];
 
-interface DashboardStats {
-  activeListingsCount: number;
-  totalListingsCount: number;
-  pendingRequestsCount: number;
-  netEarningsPkr: number;
-  grossVolumePkr: number;
-  platformFeePkr: number;
-  peerRating: { average: number | null; count: number };
-}
-
-interface DashboardClientProps {
+interface DashboardClientProps extends DashboardData {
   userName: string;
   userDepartment: string;
   userRollNumber: string;
-  stats: DashboardStats;
-  incomingBookings: IncomingBookingItem[];
-  myRentals: RentalBookingItem[];
-  myListings: ItemRecord[];
+  isVerified: boolean;
+}
+
+function ReceiptLink({ url }: { url: string | null }) {
+  return url && (
+    <a className="inline-block text-xs font-semibold text-emerald-800 underline"
+      href={url} target="_blank" rel="noopener noreferrer">View Payment Receipt</a>
+  );
 }
 
 const statusBadgeMap: Record<string, string> = {
+  cancelled: "bg-slate-100 text-slate-700 border-slate-200",
   requested: "bg-amber-50 text-amber-800 border-amber-200",
   approved: "bg-sky-50 text-sky-800 border-sky-200",
   active: "bg-emerald-50 text-emerald-800 border-emerald-200",
@@ -117,6 +64,7 @@ const depositBadgeMap: Record<string, string> = {
 };
 
 export function DashboardClient({
+  isVerified,
   userName,
   userDepartment,
   userRollNumber,
@@ -127,9 +75,9 @@ export function DashboardClient({
 }: DashboardClientProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"incoming" | "rentals" | "listings">(
-    incomingBookings.some((b) => b.status === "requested")
+    incomingBookings.some((b) => ["requested", "approved", "active"].includes(b.status))
       ? "incoming"
-      : myRentals.length > 0 && incomingBookings.length === 0
+      : myRentals.length > 0
       ? "rentals"
       : "incoming"
   );
@@ -154,6 +102,7 @@ export function DashboardClient({
     roleLabel: string;
   } | null>(null);
   const [reviewRating, setReviewRating] = useState(5);
+  const [reviewTags, setReviewTags] = useState<string[]>([]);
   const [reviewComment, setReviewComment] = useState("");
 
   async function handleBookingAction(
@@ -228,6 +177,7 @@ export function DashboardClient({
           bookingId: reviewTarget.bookingId,
           rating: reviewRating,
           comment: reviewComment,
+          tags: reviewTags,
         }),
       });
       const data = await res.json();
@@ -236,6 +186,7 @@ export function DashboardClient({
         return;
       }
       setReviewTarget(null);
+      setReviewTags([]);
       setReviewComment("");
       setReviewRating(5);
       router.refresh();
@@ -291,6 +242,12 @@ export function DashboardClient({
 
   return (
     <div className="space-y-8">
+      {!isVerified && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          <p>Verify your UVAS email to list equipment, upload photos and request rentals.</p>
+          <Link href="/verify-email" className="rounded-lg bg-amber-900 px-4 py-2 font-semibold text-white">Verify email</Link>
+        </div>
+      )}
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center">
         <div className="space-y-1.5">
@@ -302,7 +259,7 @@ export function DashboardClient({
               {userRollNumber}
             </span>
           </div>
-          <VerifiedBadge department={userDepartment} />
+          {isVerified ? <VerifiedBadge department={userDepartment} /> : userDepartment}
         </div>
         <Link
           href="/list-item"
@@ -488,11 +445,9 @@ export function DashboardClient({
                     </Link>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
                       <span className="font-semibold text-slate-800">
-                        Renter: {b.renterName}
+                        Renter: {b.peerName}
                       </span>
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700">
-                        {b.renterRollNumber}
-                      </span>
+                      {b.peerRollNumber && <span className="rounded bg-slate-100 px-1.5 py-0.5">{b.peerRollNumber}</span>}
                       <VerifiedBadge department={b.renterDepartment} compact />
                     </div>
                   </div>
@@ -509,6 +464,7 @@ export function DashboardClient({
                     </span>
                   </div>
 
+                  <ReceiptLink url={b.paymentReceiptUrl} />
                   {b.disputeNote && (
                     <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-800">
                       <strong>Dispute Note:</strong> {b.disputeNote}
@@ -546,7 +502,7 @@ export function DashboardClient({
                           ) : (
                             <CheckCircle2 className="h-3.5 w-3.5" />
                           )}
-                          Approve & Hold Deposit
+                          Approve request
                         </button>
                         <button
                           type="button"
@@ -562,7 +518,25 @@ export function DashboardClient({
                       </>
                     )}
 
-                    {(b.status === "active" || b.status === "approved") && (
+                    {b.status === "approved" && (
+                      <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
+                        event.preventDefault();
+                        const pickupPin = new FormData(event.currentTarget).get("pickupPin");
+                        handleBookingAction(b.id, { action: "handover", pickupPin });
+                      }}>
+                        <label className="text-xs font-semibold text-slate-700">Meetup PIN
+                          <input name="pickupPin" required pattern="[0-9]{4}" inputMode="numeric"
+                            autoComplete="off" maxLength={4} placeholder="••••"
+                            className="mt-1 block w-24 rounded-lg border px-2 py-2 text-center font-mono tracking-widest" />
+                        </label>
+                        <button type="submit" disabled={busyId === b.id}
+                          className="rounded-xl bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800">
+                          Confirm Handover &amp; Hold Deposit
+                        </button>
+                      </form>
+                    )}
+
+                    {b.status === "active" && (
                       <>
                         <button
                           type="button"
@@ -597,10 +571,11 @@ export function DashboardClient({
                         onClick={() => {
                           setReviewTarget({
                             bookingId: b.id,
-                            peerName: b.renterName,
+                            peerName: b.peerName,
                             roleLabel: "Renter",
                           });
                           setReviewRating(5);
+                          setReviewTags([]);
                           setReviewComment("");
                         }}
                         className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100"
@@ -664,39 +639,9 @@ export function DashboardClient({
                     >
                       Deposit: {r.depositStatus}
                     </span>
-                    {r.status !== "declined" && r.status !== "disputed" && (
-                      <span className="hidden items-center gap-1 text-[11px] text-slate-400 sm:inline-flex">
-                        <span
-                          className={
-                            r.status === "requested"
-                              ? "font-bold text-amber-700"
-                              : "text-emerald-700"
-                          }
-                        >
-                          Requested
-                        </span>
-                        →
-                        <span
-                          className={
-                            r.status === "active"
-                              ? "font-bold text-emerald-700"
-                              : r.status === "returned"
-                              ? "text-emerald-700"
-                              : ""
-                          }
-                        >
-                          Active
-                        </span>
-                        →
-                        <span
-                          className={
-                            r.status === "returned"
-                              ? "font-bold text-emerald-700"
-                              : ""
-                          }
-                        >
-                          Returned
-                        </span>
+                    {["requested", "approved", "active", "returned"].includes(r.status) && (
+                      <span className="hidden text-xs text-slate-500 sm:inline">
+                        Requested → Approved → Active → Returned
                       </span>
                     )}
                   </div>
@@ -710,8 +655,9 @@ export function DashboardClient({
                     </Link>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
                       <span className="font-semibold text-slate-800">
-                        Owner: {r.ownerName}
+                        Owner: {r.peerName}
                       </span>
+                      {r.peerRollNumber && <span className="rounded bg-slate-100 px-1.5 py-0.5">{r.peerRollNumber}</span>}
                       <VerifiedBadge department={r.ownerDepartment} compact />
                     </div>
                   </div>
@@ -732,6 +678,21 @@ export function DashboardClient({
                     </span>
                   </div>
 
+                  <ReceiptLink url={r.paymentReceiptUrl} />
+                  {r.status === "approved" && r.pickupPin && (
+                    <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950">
+                      <p className="font-semibold">Meetup PIN</p>
+                      <p className="my-1 font-mono text-3xl font-bold tracking-[0.25em]">{r.pickupPin}</p>
+                      Share this 4-digit PIN with the owner at {r.pickupPoint} to start your rental.
+                    </div>
+                  )}
+                  {r.status === "requested" && (
+                    <button type="button" disabled={busyId === r.id}
+                      onClick={() => handleBookingAction(r.id, { action: "cancel" })}
+                      className="block rounded-xl border border-rose-200 px-4 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-50">
+                      Cancel request
+                    </button>
+                  )}
                   {r.disputeNote && (
                     <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-800">
                       <strong>Dispute Note:</strong> {r.disputeNote}
@@ -758,10 +719,11 @@ export function DashboardClient({
                       onClick={() => {
                         setReviewTarget({
                           bookingId: r.id,
-                          peerName: r.ownerName,
+                          peerName: r.peerName,
                           roleLabel: "Owner",
                         });
                         setReviewRating(5);
+                        setReviewTags([]);
                         setReviewComment("");
                       }}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100"
@@ -807,7 +769,9 @@ export function DashboardClient({
                   className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row"
                 >
                   <div className="flex gap-4">
-                    <img
+                    <Image
+                      width={112}
+                      height={96}
                       src={
                         item.imageUrls?.[0] ||
                         "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=400&q=80"
@@ -894,7 +858,7 @@ export function DashboardClient({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
           <form
             onSubmit={submitReturn}
-            className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+            className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
           >
             <h3 className="text-lg font-bold text-slate-900">
               Confirm Equipment Return
@@ -902,8 +866,8 @@ export function DashboardClient({
             <p className="text-sm text-slate-600">
               Item: <strong>{returnTarget.itemTitle}</strong>
               <br />
-              Renter: <strong>{returnTarget.renterName}</strong> (
-              {returnTarget.renterRollNumber})
+              Renter: <strong>{returnTarget.peerName}</strong> (
+              {returnTarget.peerRollNumber})
             </p>
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
               Confirming return will mark this rental as{" "}
@@ -957,7 +921,7 @@ export function DashboardClient({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
           <form
             onSubmit={submitDispute}
-            className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+            className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
           >
             <h3 className="text-lg font-bold text-rose-800">
               Report Damage / Dispute
@@ -966,7 +930,7 @@ export function DashboardClient({
               Reporting damage on <strong>{disputeTarget.itemTitle}</strong>{" "}
               will mark the booking as <strong>Disputed</strong> and set the
               security deposit ({formatPkr(disputeTarget.depositPkr)}) status to{" "}
-              <strong>Deducted</strong>.
+              <strong>Held</strong> until an admin resolves the dispute.
             </p>
             <div>
               <label
@@ -1003,7 +967,7 @@ export function DashboardClient({
                 }
                 className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
               >
-                Submit Dispute &amp; Deduct Deposit
+                Submit Dispute &amp; Hold Deposit
               </button>
             </div>
           </form>
@@ -1015,7 +979,7 @@ export function DashboardClient({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
           <form
             onSubmit={submitReview}
-            className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+            className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
           >
             <h3 className="text-lg font-bold text-slate-900">
               Rate {reviewTarget.roleLabel}: {reviewTarget.peerName}
@@ -1042,6 +1006,19 @@ export function DashboardClient({
                 <option value={1}>1 ★ — Poor Experience</option>
               </select>
             </div>
+            <fieldset>
+              <legend className="mb-2 text-xs font-semibold text-slate-800">Quick tags (optional)</legend>
+              <div className="flex flex-wrap gap-2">
+                {REVIEW_TAGS.map(tag => (
+                  <button key={tag} type="button" aria-pressed={reviewTags.includes(tag)}
+                    onClick={() => setReviewTags(tags => tags.includes(tag)
+                      ? tags.filter(t => t !== tag) : [...tags, tag])}
+                    className="rounded-full border px-3 py-1.5 text-xs text-slate-700 aria-pressed:border-emerald-700 aria-pressed:bg-emerald-700 aria-pressed:text-white">
+                    {tag}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
             <div>
               <label
                 htmlFor="review-comment-input"

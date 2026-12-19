@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -190,6 +191,10 @@ export function ItemForm({ mode, initialItem }: ItemFormProps) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
+      <aside className="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm leading-relaxed text-emerald-950">
+        <h2 className="font-bold">Owner Listing Tips</h2>
+        <p className="mt-1">Upload 1–3 clear owner-taken photos, note any minor scratches honestly, and set a fair refundable deposit.</p>
+      </aside>
       {formError && (
         <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
@@ -227,7 +232,9 @@ export function ItemForm({ mode, initialItem }: ItemFormProps) {
                   key={`${url}-${idx}`}
                   className="group relative aspect-[4/3] overflow-hidden rounded-xl border border-slate-200 bg-slate-100"
                 >
-                  <img
+                  <Image
+                    width={400}
+                    height={300}
                     src={url}
                     alt={`Uploaded item photo ${idx + 1}`}
                     className="h-full w-full object-cover"
@@ -535,7 +542,7 @@ export function ItemForm({ mode, initialItem }: ItemFormProps) {
             <button
               type="submit"
               disabled={submitting || uploadingCount > 0}
-              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
+              className="mt-6 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting ? (
                 <>
@@ -546,7 +553,7 @@ export function ItemForm({ mode, initialItem }: ItemFormProps) {
                 <>
                   <CheckCircle2 className="h-4 w-4" />
                   <span>
-                    {mode === "edit" ? "Save Listing Changes" : "Publish Campus Listing"}
+                    {mode === "edit" ? "Save Changes" : "Publish Listing"}
                   </span>
                 </>
               )}

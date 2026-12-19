@@ -1,20 +1,15 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { items } from "@/db/schema";
-import { getCurrentUser } from "@/lib/auth-server";
+import { getCurrentUser, getStudentMutationError } from "@/lib/auth-server";
 import { itemFormSchema } from "@/lib/validations";
+import { catalogFilters } from "@/lib/catalog";
 import { searchItems } from "@/lib/queries";
 
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const data = await searchItems({
-      q: searchParams.get("q") ?? undefined,
-      category: searchParams.get("category") ?? undefined,
-      pickupPoint: searchParams.get("pickupPoint") ?? undefined,
-      condition: searchParams.get("condition") ?? undefined,
-      sort: searchParams.get("sort") ?? undefined,
-    });
+    const data = await searchItems(catalogFilters(Object.fromEntries(searchParams)));
     return NextResponse.json({ items: data }, { status: 200 });
   } catch (error) {
     console.error("GET /api/items error:", error);
@@ -28,10 +23,14 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const user = await getCurrentUser();
-    if (!user) {
+    const accessErr = getStudentMutationError(
+      user,
+      "Please sign in with your @uvas.edu.pk account to list an item."
+    );
+    if (accessErr || !user) {
       return NextResponse.json(
-        { error: "Please sign in with your @uvas.edu.pk account to list an item." },
-        { status: 401 }
+        { error: accessErr?.error ?? "Authentication required." },
+        { status: accessErr?.status ?? 401 }
       );
     }
 

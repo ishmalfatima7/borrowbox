@@ -13,7 +13,8 @@ export default function SignUpPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [rollNumber, setRollNumber] = useState("");
-  const [department, setDepartment] = useState<string>(UVAS_DEPARTMENTS[0]);
+  const [department, setDepartment] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
@@ -50,11 +51,9 @@ export default function SignUpPage() {
         name: parsed.data.name,
         rollNumber: parsed.data.rollNumber,
         department: parsed.data.department,
-        isVerifiedStudent: true,
       } as Parameters<typeof authClient.signUp.email>[0] & {
         rollNumber: string;
         department: string;
-        isVerifiedStudent: boolean;
       });
 
       if (signUpRes.error) {
@@ -65,7 +64,8 @@ export default function SignUpPage() {
         return;
       }
 
-      router.push("/dashboard");
+      const sent = await fetch("/api/auth/otp/send", { method: "POST" }).catch(() => null);
+      router.replace(sent?.ok ? "/verify-email" : "/verify-email?delivery=failed");
       router.refresh();
     } catch {
       setError("Network error during registration.");
@@ -146,7 +146,7 @@ export default function SignUpPage() {
             )}
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3">
             <div>
               <label
                 htmlFor="signup-roll-number"
@@ -165,6 +165,7 @@ export default function SignUpPage() {
                 placeholder="2024-BBAE-035"
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
               />
+              <p className="mt-1 text-xs text-slate-500">e.g. 2024-BBAE-035</p>
               {fieldErrors.rollNumber && (
                 <p className="mt-1 text-xs text-rose-600">
                   {fieldErrors.rollNumber[0]}
@@ -182,11 +183,13 @@ export default function SignUpPage() {
               <select
                 id="signup-department"
                 name="department"
+                required
                 autoComplete="off"
                 value={department}
                 onChange={(e) => setDepartment(e.target.value)}
                 className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
               >
+                <option value="" disabled>Select your UVAS department</option>
                 {UVAS_DEPARTMENTS.map((dept) => (
                   <option key={dept} value={dept}>
                     {dept}
@@ -203,24 +206,38 @@ export default function SignUpPage() {
             >
               Password
             </label>
-            <input
+            <div className="relative">
+              <input
               id="signup-password"
               name="password"
-              type="password"
+              type={showPassword ? "text" : "password"}
               autoComplete="new-password"
               required
               minLength={8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Minimum 8 characters"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+              className="pr-16 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
             />
+              <button type="button" aria-pressed={showPassword}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute inset-y-0 right-0 px-4 text-xs font-bold text-emerald-800">
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">Use at least 8 characters. Mix letters, numbers and symbols.</p>
             {fieldErrors.password && (
               <p className="mt-1 text-xs text-rose-600">
                 {fieldErrors.password[0]}
               </p>
             )}
           </div>
+
+          <label className="flex items-start gap-2 text-xs text-slate-700">
+            <input type="checkbox" required name="rulesAccepted" className="accent-emerald-700" />
+            <span>I agree to <Link className="font-semibold text-emerald-800 underline" href="/policy" target="_blank">BorrowBox Campus &amp; Deposit Rules</Link></span>
+          </label>
 
           <button
             type="submit"
@@ -230,7 +247,7 @@ export default function SignUpPage() {
             {loading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Creating Verified Account...</span>
+                <span>Creating Account...</span>
               </>
             ) : (
               <span>Create UVAS Account</span>

@@ -3,6 +3,8 @@ import { getCurrentUser } from "@/lib/auth-server";
 import { ItemForm } from "@/components/ItemForm";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 
+export const metadata = { title: "List an Item | BorrowBox @ UVAS" };
+
 export const dynamic = "force-dynamic";
 
 export default async function ListItemPage() {
@@ -10,6 +12,11 @@ export default async function ListItemPage() {
   if (!user) {
     redirect("/login?redirect=/list-item");
   }
+  if (user.role === "admin") {
+    redirect("/admin");
+  }
+
+  if (!user.isVerifiedStudent) redirect("/verify-email");
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-10 sm:px-6 lg:px-8">

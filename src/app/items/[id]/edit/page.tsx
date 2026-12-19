@@ -18,6 +18,9 @@ export default async function EditItemPage({
   if (!user) {
     redirect(`/login?redirect=/items/${id}/edit`);
   }
+  if (user.role === "admin") {
+    redirect("/admin");
+  }
 
   const [item] = await db
     .select()
