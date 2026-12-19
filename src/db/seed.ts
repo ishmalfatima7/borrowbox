@@ -57,7 +57,7 @@ async function main() {
 
   const camera = {
     id: "canon-eos-200d-kit", ownerId: sara.id,
-    title: "Canon EOS 200D DSLR Kit (18-55mm Lens + Spare Battery)",
+    title: "Canon EOS 200D DSLR Kit (18‑55mm Lens + Spare Battery)",
     description: "Photograph a campus event or shoot your society video. Includes an 18-55mm lens, a charged spare battery and a padded carry bag.",
     category: "Photography & Video", dailyPricePkr: 1500, depositPkr: 5000,
     condition: "Like New", campusPickupPoint: "Central Library",

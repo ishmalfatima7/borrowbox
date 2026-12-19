@@ -27,7 +27,8 @@ export function cancellationDeadline(start: string) {
 }
 
 export function deadlineLabel(start: string) {
-  return formatKarachiIso(new Date(cancellationDeadline(start)));
+  const [day, time] = formatKarachiIso(new Date(cancellationDeadline(start))).split(" ");
+  return `${formatDay(day)}, ${time} PKT`;
 }
 
 export function depositLabel(b: { status: string; depositStatus: string; paymentMethod: string }) {

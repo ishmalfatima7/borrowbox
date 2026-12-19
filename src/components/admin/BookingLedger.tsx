@@ -42,14 +42,16 @@ export function BookingLedger({ rows, payments, inspect }: {
 }) {
   const columns = payments ? paymentColumns : bookingColumns;
   return (
-    <div className="overflow-x-auto rounded-2xl border bg-white shadow-sm">
+    <div className="w-full overflow-x-auto rounded-2xl border bg-white shadow-sm">
       <table className="w-full text-left text-xs">
         <thead className="bg-slate-100 text-slate-600">
           <tr>{columns.map(label => (
-            <th key={label} scope="col" className="whitespace-nowrap px-3 py-3">{label}</th>
+            <th key={label} scope="col" className={`whitespace-nowrap px-2 py-3 2xl:px-3 ${label === "Requested (PKT)" ? "hidden xl:table-cell" : ""}`}>
+              {label}
+            </th>
           ))}</tr>
         </thead>
-        <tbody className="divide-y divide-slate-100 text-slate-800 [&_td]:px-3 [&_td]:py-4">
+        <tbody className="divide-y divide-slate-100 text-slate-800 [&_td]:px-2 2xl:[&_td]:px-3 [&_td]:py-4">
           {!rows.length && <tr><td colSpan={columns.length} className="text-center">No bookings match these filters.</td></tr>}
           {rows.map(b => (
             <tr key={b.id} className="hover:bg-slate-50">
@@ -75,18 +77,20 @@ export function BookingLedger({ rows, payments, inspect }: {
                 </>
               ) : (
                 <>
-                  <td className="whitespace-nowrap">{b.createdAtPkt.replace(" PKT", "")}</td>
+                  <td className="hidden xl:table-cell">
+                    {formatDay(b.createdAtDatePkt)}<br />{b.createdAtPkt.split(" ")[1]}
+                  </td>
                   <td className="whitespace-nowrap">{formatDay(b.startDate)}<br />→ {formatDay(b.endDate)}</td>
-                  <td className="min-w-56 max-w-xs font-semibold">
+                  <td className="min-w-44 max-w-xs 2xl:min-w-56 font-semibold">
                     <span className="line-clamp-2" title={b.itemTitle}>{b.itemTitle}</span>
                   </td>
                   <Person name={b.renterName} roll={b.renterRollNumber} />
                   <Person name={b.ownerName} roll={b.ownerRollNumber} />
                   <td><span className="rounded-full bg-slate-100 px-2 py-1 font-semibold capitalize">{b.status}</span></td>
-                  <td className="whitespace-nowrap">{b.pickupPin ? "PIN " + b.pickupPin : b.handedOverAt || "—"}</td>
+                  <td>{b.pickupPin ? <span className="whitespace-nowrap">PIN ••••</span> : b.handedOverAt || "—"}</td>
                 </>
               )}
-              <td className="sticky right-0 bg-white">
+              <td>
                 <button type="button" onClick={() => inspect(b)}
                   className="rounded-lg border border-emerald-200 px-3 py-2 font-semibold text-emerald-800 hover:bg-emerald-50">
                   Inspect

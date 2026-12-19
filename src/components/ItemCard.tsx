@@ -63,7 +63,7 @@ export function ItemCard({ item }: { item: ItemCardData }) {
 
       <div className="flex flex-1 flex-col p-4 sm:p-5">
         <h3 className="line-clamp-2 text-balance min-h-12 break-words text-base font-bold leading-6 text-slate-900 group-hover:text-emerald-800">
-          {item.title}
+          {item.title.replace(/(\d)-(?=\d+mm\b)/gi, "$1‑")}
         </h3>
         <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
           <p className="text-lg font-extrabold tracking-tight text-emerald-800">

@@ -193,7 +193,7 @@ export function ItemForm({ mode, initialItem }: ItemFormProps) {
     <form onSubmit={handleSubmit} className="space-y-6">
       <aside className="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm leading-relaxed text-emerald-950">
         <h2 className="font-bold">Owner Listing Tips</h2>
-        <p className="mt-1">Upload 1–3 clear owner-taken photos, note any minor scratches honestly, and set a fair refundable deposit.</p>
+        <p className="mt-1">Upload 1–6 clear owner-taken photos, note any minor scratches honestly, and set a fair refundable deposit.</p>
       </aside>
       {formError && (
         <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
@@ -320,7 +320,7 @@ export function ItemForm({ mode, initialItem }: ItemFormProps) {
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Canon EOS 200D DSLR + 18-55mm Kit Lens"
+                placeholder="e.g. Canon EOS 200D DSLR + 18‑55mm Kit Lens"
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
               />
               {fieldErrors.title && (
@@ -510,8 +510,7 @@ export function ItemForm({ mode, initialItem }: ItemFormProps) {
               <h3 className="text-base font-bold">Owner Payout Preview</h3>
             </div>
             <p className="mt-1 text-xs text-slate-500">
-              BorrowBox charges a flat 12% owner commission per rental day. Your
-              security deposit is returned to the renter after safe inspection.
+              BorrowBox charges a flat 12% owner commission per rental day.
             </p>
 
             <div className="mt-5 space-y-3 border-t border-slate-100 pt-4 text-sm">
@@ -531,11 +530,12 @@ export function ItemForm({ mode, initialItem }: ItemFormProps) {
                 <span>Your Net Payout / Day</span>
                 <span>{formatPkr(dailyPreview.ownerPayoutPkr)}</span>
               </div>
-              <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                <span>Refundable Deposit Held</span>
-                <span className="font-semibold text-slate-800">
-                  {formatPkr(dailyPreview.depositPkr)}
-                </span>
+              <div className="space-y-1.5 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                <div className="flex items-center justify-between gap-3 font-semibold text-slate-800">
+                  <span>Renter&apos;s Refundable Deposit (Set by You)</span>
+                  <span className="whitespace-nowrap">{formatPkr(dailyPreview.depositPkr)}</span>
+                </div>
+                <p>Collected &amp; tracked per handover — returned to the renter after safe inspection.</p>
               </div>
             </div>
 

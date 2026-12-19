@@ -48,5 +48,7 @@ export function filterListings(rows: AdminListingRow[], search: string) {
   return rows.filter(l => matches(search, l.title, l.category, l.ownerName, l.ownerRollNumber, l.campusPickupPoint));
 }
 
+export const LEDGER_MODE = "SIMULATED_LEDGER_NO_REAL_MONEY";
+
 export const reportNames = ["bookings", "payments", "monthly", "users", "listings", "audit"] as const;
 export type ReportName = typeof reportNames[number];

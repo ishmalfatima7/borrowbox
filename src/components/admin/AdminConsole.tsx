@@ -487,7 +487,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
           </div>
         </header>
 
-        <main className="flex-1 space-y-6 p-4 sm:p-6">
+        <main className="min-w-0 flex-1 overflow-x-hidden space-y-6 p-4 sm:p-6">
           {bannerError && (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
               <span>{bannerError}</span>
@@ -808,7 +808,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
               </div>
 
               <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <div className="overflow-x-auto">
+                <div className="w-full overflow-x-auto">
                   <table className="w-full border-collapse text-left text-xs">
                     <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600">
                       <tr>
@@ -933,7 +933,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
               </div>
 
               <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <div className="overflow-x-auto">
+                <div className="w-full overflow-x-auto">
                   <table className="w-full border-collapse text-left text-xs">
                     <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600">
                       <tr>
@@ -1032,14 +1032,13 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               <div className="border-b border-slate-200 px-5 py-4">
                 <h2 className="text-sm font-bold text-slate-900">
-                  Admin Moderation Audit Log
+                  Admin Activity Audit Log
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Every user suspension, listing moderation, and dispute
-                  resolution is permanently recorded.
+                  Every moderation action, dispute resolution, and CSV data export is permanently recorded.
                 </p>
               </div>
-              <div className="overflow-x-auto">
+              <div className="w-full overflow-x-auto">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600">
                     <tr>
@@ -1100,6 +1099,9 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                 <section key={report.name} className="flex flex-col gap-3 rounded-2xl border bg-white p-5 shadow-sm">
                   <h2 className="font-bold">{report.title}</h2>
                   <p className="flex-1 break-words text-sm leading-relaxed text-slate-600">{report.description}</p>
+                  {report.name === "monthly" && (
+                    <p className="text-xs font-semibold text-amber-800">Simulated ledger — no real money transfers</p>
+                  )}
                   <p className="text-xs text-slate-500">UTF-8 CSV · Raw PKR numbers</p>
                   <button type="button" disabled={exporting || loadingRange} onClick={() => exportReport(report.name)}
                     className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-700 px-3 text-sm font-semibold text-white disabled:opacity-50">

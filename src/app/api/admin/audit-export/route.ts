@@ -5,7 +5,7 @@ import { requireAdmin } from "@/lib/auth-server";
 import { getAdminOverviewData } from "@/lib/admin-data";
 import { bookingRef, depositLabel } from "@/lib/booking";
 import { buildSafeCsv, type CsvCell } from "@/lib/csv";
-import { countLabel, filterLedger, filterListings, filterUsers, reportNames } from "@/lib/ledger";
+import { countLabel, filterLedger, filterListings, filterUsers, LEDGER_MODE, reportNames } from "@/lib/ledger";
 
 const requestSchema = z.object({
   name: z.enum(reportNames),
@@ -42,9 +42,9 @@ export async function POST(request: Request) {
       break;
     case "monthly":
       headers = ["request_month_pkt", "bookings", "gross_rental_volume_pkr", "commission_earned_12pct",
-        "commission_pending_12pct", "owner_net_earnings_88pct", "deposits_held_pkr", "deposits_released_pkr"];
+        "commission_pending_12pct", "owner_net_earnings_88pct", "deposits_held_pkr", "deposits_released_pkr", "ledger_mode"];
       rows = data.monthlyFinancials.map(m => [m.month, m.bookingsCount, m.gmvPkr, m.earnedPkr,
-        m.pendingPkr, m.ownerPayoutsPkr, m.depositsHeldPkr, m.depositsReleasedPkr]);
+        m.pendingPkr, m.ownerPayoutsPkr, m.depositsHeldPkr, m.depositsReleasedPkr, LEDGER_MODE]);
       break;
     case "users":
       headers = ["id", "name", "email", "role", "roll_number", "department", "uvas_verification",
