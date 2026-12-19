@@ -22,7 +22,7 @@ const profiles = [
 ];
 const legacyEmails = ["sara.owner@uvas.edu.pk", "ali.renter@uvas.edu.pk"];
 const passwordFor = (role: string) =>
-  role === "admin" ? "AdminBorrowBox2026!" : "BorrowBox123!";
+  role === "admin" ? "Admin123" : "Student123";
 
 async function main() {
   const emails = profiles.map(p => p.email);

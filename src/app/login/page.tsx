@@ -31,7 +31,7 @@ function LoginFormInner() {
   function fillDemo() {
     setError(null);
     setEmail("sara.student@uvas.edu.pk");
-    setPassword("BorrowBox123!");
+    setPassword("Student123");
   }
 
   async function handleSubmit(e: React.FormEvent) {
