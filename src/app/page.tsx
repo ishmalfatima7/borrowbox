@@ -1,11 +1,13 @@
 import Image from "next/image";
 import { CAMPUS_PICKUP_POINTS } from "@/lib/constants";
-import { formatPkr } from "@/lib/pricing";
 import Link from "next/link";
 import {
   Camera,
-  Presentation,
-  Tent,
+  Calculator,
+  Shirt,
+  Plus,
+  MessageCircle,
+  BadgePercent,
   Sparkles,
   ShieldCheck,
   ArrowRight,
@@ -16,7 +18,7 @@ import {
 } from "lucide-react";
 import { SearchBar } from "@/components/SearchBar";
 import { ItemCard } from "@/components/ItemCard";
-import { getCategoryCounts, getFeaturedItems, searchItems } from "@/lib/queries";
+import { getCategoryCounts, getFeaturedItems } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -28,19 +30,21 @@ const categoryMeta: Record<
     icon: Camera,
     subtitle: "DSLRs, tripods, ring lights",
   },
-  "Presentation & Academic": {
-    icon: Presentation,
-    subtitle: "Projectors, calculators, boards",
+  "Study & Exam Gear": {
+    icon: Calculator,
+    subtitle: "Financial calculators and study tools",
   },
-  Outdoor: {
-    icon: Tent,
-    subtitle: "Tents, sleeping bags, stoves",
-  },
-  Events: {
-    icon: Sparkles,
-    subtitle: "Speakers, mics, décor packs",
+  "Hostel Essentials": {
+    icon: Shirt,
+    subtitle: "Garment steamers and daily essentials",
   },
 };
+
+const highlights = [
+  { icon: BadgePercent, label: "0% Renter Fee" },
+  { icon: ShieldCheck, label: "Verified @uvas.edu.pk" },
+  { icon: MessageCircle, label: "Private Campus Chat" },
+];
 
 export default async function HomePage() {
   const [categories, featuredItems] = await Promise.all([
@@ -48,75 +52,61 @@ export default async function HomePage() {
     getFeaturedItems(8),
   ]);
 
-  const heroListing = featuredItems.find(item => item.id === "canon-eos-200d-kit")
-    ?? featuredItems.find(item => item.category === "Photography & Video")
-    ?? (categories.some(c => c.category === "Photography & Video" && c.count)
-      ? (await searchItems({ category: "Photography & Video" }, 1))[0] : undefined);
+  const activeCategories = categories.filter(category => category.count > 0);
 
   return (
-    <div className="space-y-12 pb-14 sm:space-y-16">
-      <section className="border-b border-emerald-100 bg-white">
-        <div className="mx-auto grid max-w-7xl items-center gap-7 px-4 py-7 sm:px-6 sm:py-12 lg:grid-cols-12 lg:gap-10 lg:px-8 lg:py-16">
-          <div className="min-w-0 lg:col-span-7">
-            <h1 className="max-w-2xl text-balance text-[2.2rem] font-extrabold leading-[1.1] tracking-tight text-slate-950 sm:text-5xl xl:text-[3.5rem]">
-              Borrow gear from <span className="text-emerald-700">fellow UVAS students.</span>
-            </h1>
-            <p className="mt-4 max-w-xl text-sm leading-relaxed text-slate-600 sm:text-lg">
-              Choose your dates and meet the owner at one of five campus pickup points.
-            </p>
-            <div className="mt-6 max-w-xl">
-              <SearchBar />
-              <div className="mt-3 flex flex-wrap items-center gap-1.5 sm:gap-2">
-                {["Camera", "Projector", "DSLR", "HDMI"].map(term => (
-                  <Link key={term} href={`/explore?q=${term}`}
-                    className="inline-flex min-h-[44px] items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-800 sm:px-4 sm:text-sm">
-                    {term}
-                  </Link>
-                ))}
-              </div>
-            </div>
+    <div className="mx-auto max-w-7xl space-y-9 px-4 pb-14 pt-4 sm:space-y-12 sm:px-6 sm:pt-6 lg:px-8">
+      <section className="rounded-2xl border border-slate-200 bg-white shadow-sm sm:rounded-3xl">
+        <h1>
+          <a href="/images/uvas-banner.jpeg" target="_blank" rel="noopener"
+            title="Open full-size campus banner" className="block cursor-zoom-in rounded-t-2xl focus-visible:ring-2 focus-visible:ring-emerald-700 sm:rounded-t-3xl">
+            <Image
+              src="/images/uvas-banner.jpeg"
+              width={2986}
+              height={1280}
+              sizes="(min-width: 1280px) 1216px, 100vw"
+              quality={90}
+              priority
+              fetchPriority="high"
+              alt="BorrowBox @ UVAS — Student-to-Student Campus Gear Rental. Borrow cameras, tripods, audio gear, and essentials directly from fellow students right on campus. Safe, verified, 0% renter fees."
+              className="block h-auto w-full rounded-t-2xl sm:rounded-t-3xl"
+            />
+          </a>
+        </h1>
+        <div className="flex flex-col items-center justify-between gap-4 p-3 sm:p-5 lg:flex-row lg:px-6">
+          <div className="flex w-full gap-2 sm:w-auto sm:gap-3">
+            <Link href="/explore"
+              className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-emerald-700 px-3 text-xs font-bold text-white transition hover:bg-emerald-800 sm:flex-none sm:px-5 sm:text-sm">
+              Explore Campus Gear <ArrowRight size={16} aria-hidden />
+            </Link>
+            <Link href="/list-item"
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-700 px-3 text-xs font-bold text-emerald-800 transition hover:bg-emerald-50 sm:px-5 sm:text-sm">
+              <Plus size={16} aria-hidden /> List an Item
+            </Link>
           </div>
-
-          <div className="relative aspect-[16/10] overflow-hidden rounded-3xl border border-emerald-950/10 bg-emerald-50 shadow-xl shadow-emerald-950/10 lg:col-span-5 lg:aspect-[5/4]">
-            <Image src="/images/hero-campus.webp" priority fetchPriority="high" fill sizes="(min-width:1024px) 45vw, 100vw"
-              alt="Two students inspecting a DSLR camera together on the UVAS campus"
-              className="object-cover object-[70%_center]" />
-            {heroListing && (
-              <Link href={`/items/${heroListing.id}`} aria-label={`View ${heroListing.title}`}
-                className="group absolute bottom-3 left-3 w-[46%] max-w-[13rem] rounded-2xl border border-white/80 bg-white/95 p-3 shadow-lg shadow-slate-900/15 backdrop-blur-sm transition hover:bg-white sm:bottom-5 sm:left-5 sm:p-4">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-900 sm:text-xs">{heroListing.condition}</span>
-                  <ArrowRight className="h-4 w-4 text-emerald-700 transition group-hover:translate-x-0.5" />
-                </div>
-                <p className="mt-2 line-clamp-2 text-xs font-bold text-slate-900 sm:text-sm">{heroListing.title}</p>
-                <p className="mt-1 text-xs font-extrabold text-emerald-800 sm:text-base">{formatPkr(heroListing.dailyPricePkr)}/day</p>
-                <p className="mt-1 flex items-center gap-1 text-[11px] text-slate-600 sm:text-xs">
-                  <MapPin className="h-3 w-3 shrink-0" /><span className="truncate">{heroListing.campusPickupPoint}</span>
-                </p>
-              </Link>
-            )}
-          </div>
+          <ul className="grid w-full grid-cols-3 gap-1 text-center text-[11px] font-semibold text-slate-700 sm:flex sm:w-auto sm:gap-6 sm:text-xs xl:text-sm">
+            {highlights.map(({ icon: Icon, label }) => (
+              <li key={label} className="flex flex-col items-center gap-1 text-balance sm:flex-row sm:gap-2">
+                <Icon size={18} className="shrink-0 text-emerald-700" aria-hidden />
+                {label}
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
-      {/* Categories */}
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mb-6 flex items-end justify-between gap-4">
-          <div>
-            <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">
-              Browse by category
-            </h2>
+      <section>
+        <div className="mb-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">
+            Browse by category
+          </h2>
+          <div className="w-full md:max-w-sm">
+            <SearchBar />
           </div>
-          <Link
-            href="/explore"
-            className="hidden items-center gap-1 text-sm font-semibold text-emerald-700 hover:text-emerald-900 sm:inline-flex"
-          >
-            View all gear <ArrowRight className="h-4 w-4" />
-          </Link>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {categories.map(({ category, count }) => {
+        <div className="grid gap-4 md:grid-cols-3">
+          {activeCategories.map(({ category, count }) => {
             const meta = categoryMeta[category] ?? {
               icon: Sparkles,
               subtitle: "Campus equipment",
@@ -125,7 +115,7 @@ export default async function HomePage() {
             return (
               <Link
                 key={category}
-                href={count === 0 ? "/list-item" : `/explore?category=${encodeURIComponent(category)}`}
+                href={`/explore?category=${encodeURIComponent(category)}`}
                 className="group flex flex-wrap items-start justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition motion-safe:hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md"
               >
                 <div className="space-y-2">
@@ -141,8 +131,8 @@ export default async function HomePage() {
                     </p>
                   </div>
                 </div>
-                <span className={`shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs ${count ? "font-bold text-slate-700" : "font-medium text-slate-500"}`}>
-                  {count === 0 ? "0 items · List first →" : `${count} ${count === 1 ? "item" : "items"}`}
+                <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">
+                  {count} {count === 1 ? "item" : "items"}
                 </span>
               </Link>
             );
@@ -151,7 +141,7 @@ export default async function HomePage() {
       </section>
 
       {/* New listings */}
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <section>
         <div className="mb-6 flex items-end justify-between gap-4">
           <div>
             <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">
@@ -160,7 +150,7 @@ export default async function HomePage() {
           </div>
           <Link
             href="/explore"
-            className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 hover:text-emerald-900"
+            className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-emerald-700 hover:text-emerald-900"
           >
             Explore all <ArrowRight className="h-4 w-4" />
           </Link>
@@ -188,7 +178,7 @@ export default async function HomePage() {
       </section>
 
       {/* How BorrowBox Works */}
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <section>
         <div className="rounded-3xl border border-emerald-200 bg-emerald-950 px-6 py-12 text-white sm:px-10">
           <div className="max-w-2xl">
             <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">

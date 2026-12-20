@@ -51,7 +51,7 @@ export default async function ExplorePage({
           </div>
         </div>
       ) : (
-        <div className={`grid gap-6 sm:grid-cols-2 ${results.length <= 2 ? "mx-auto max-w-4xl lg:grid-cols-2" : "lg:grid-cols-3"}`}>
+        <div className={`grid gap-6 sm:grid-cols-2 ${results.length <= 2 ? "mx-auto max-w-4xl lg:grid-cols-2" : results.length === 4 ? "xl:grid-cols-4" : "lg:grid-cols-3"}`}>
           {results.map((item) => (
             <ItemCard key={item.id} item={item} />
           ))}

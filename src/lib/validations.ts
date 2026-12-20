@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  CAMPUS_PHOTOS,
   CAMPUS_PICKUP_POINTS,
   ITEM_CATEGORIES,
   ITEM_CONDITIONS,
@@ -37,6 +38,8 @@ export const loginSchema = z.object({
   password: z.string().min(1, "Password is required."),
 });
 
+const campusPhotos = new Set<string>(Object.values(CAMPUS_PHOTOS));
+
 export const itemFormSchema = z.object({
   title: z
     .string()
@@ -69,7 +72,7 @@ export const itemFormSchema = z.object({
   }),
   imageUrls: z
     .array(z.union([
-      z.enum(["/images/canon-200d.webp", "/images/epson-projector.webp"]),
+      z.string().refine(url => campusPhotos.has(url), "Unknown campus photo."),
       z.string().url("Invalid image URL.").startsWith("https://"),
     ]))
     .min(1, "Please upload at least 1 photo of your item.")

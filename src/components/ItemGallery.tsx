@@ -23,6 +23,7 @@ export function ItemGallery({
       <div className="aspect-[4/3] w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
         <Image
           priority
+          sizes="(min-width: 1280px) 760px, (min-width: 1024px) 60vw, 100vw"
           width={960}
           height={720}
           src={safeImages[activeIndex] ?? safeImages[0]}

@@ -42,6 +42,7 @@ export function ItemCard({ item }: { item: ItemCardData }) {
         <Image
           width={640}
           height={480}
+          sizes="(min-width: 1280px) 400px, (min-width: 640px) 50vw, 100vw"
           src={coverImage}
           alt={item.title}
           className="h-full w-full object-cover transition-transform duration-300 ease-out motion-safe:group-hover:scale-[1.02]"

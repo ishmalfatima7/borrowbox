@@ -16,10 +16,19 @@ export type CampusPickupPoint = (typeof CAMPUS_PICKUP_POINTS)[number];
 
 export const ITEM_CATEGORIES = [
   "Photography & Video",
+  "Study & Exam Gear",
+  "Hostel Essentials",
   "Presentation & Academic",
   "Outdoor",
   "Events",
 ] as const;
+
+export const CAMPUS_PHOTOS = {
+  camera: "/images/canon-dslr.jpeg",
+  tripod: "/images/camera-tripod.jpeg",
+  calculator: "/images/ti-ba2-plus.jpeg",
+  steamer: "/images/garment-steamer.jpeg",
+} as const;
 
 export type ItemCategory = (typeof ITEM_CATEGORIES)[number];
 
