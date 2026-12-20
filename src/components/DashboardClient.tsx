@@ -1,5 +1,6 @@
 "use client";
 
+import { OverlayPresence } from "./OverlayPresence";
 import { Avatar } from "./Avatar";
 import { ProfileEditor } from "./ProfileEditor";
 import { ConfirmAction } from "./ConfirmAction";
@@ -252,15 +253,17 @@ export function DashboardClient({
 
   return (
     <div className="space-y-8">
-      {deleteTarget && (
-        <ConfirmAction title="Delete listing?" action="Delete listing"
-          message={`Permanently delete "${deleteTarget.title}" and its booking and review history? This cannot be undone.`}
-          busy={busyId === deleteTarget.id} onCancel={() => setDeleteTarget(null)}
-          onConfirm={() => handleDeleteItem(deleteTarget)} />
-      )}
+      <OverlayPresence>
+        {deleteTarget && (
+          <ConfirmAction title="Delete listing?" action="Delete listing"
+            message={`Permanently delete "${deleteTarget.title}" and its booking and review history? This cannot be undone.`}
+            busy={busyId === deleteTarget.id} onCancel={() => setDeleteTarget(null)}
+            onConfirm={() => handleDeleteItem(deleteTarget)} />
+        )}
+      </OverlayPresence>
       {!isVerified && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-          <p>Verify your UVAS email to list equipment, upload photos and request rentals.</p>
+          <p>Verify your UVAS email to list or borrow gear.</p>
           <Link href="/verify-email" className="rounded-lg bg-amber-900 px-4 py-2 font-semibold text-white">Verify email</Link>
         </div>
       )}
@@ -268,7 +271,7 @@ export function DashboardClient({
         <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
           <div>
             <h2 className="font-bold text-emerald-950">Complete Your Student Profile (Optional)</h2>
-            <p className="mt-1 text-sm text-emerald-900">Add your department, degree program and student card roll number.</p>
+            <p className="mt-1 text-sm text-emerald-900">Add your department, program and roll number.</p>
           </div>
           <div className="flex items-center gap-4 text-sm font-semibold">
             <button type="button" className="text-slate-600" onClick={() => setSkipProfile(true)}>Skip for now</button>
@@ -389,6 +392,7 @@ export function DashboardClient({
         <nav className="-mb-px flex flex-wrap gap-2 sm:gap-6">
           <button
             type="button"
+            aria-pressed={activeTab === "incoming"}
             onClick={() => setActiveTab("incoming")}
             className={`border-b-2 px-1 py-3 text-sm font-semibold transition ${
               activeTab === "incoming"
@@ -400,6 +404,7 @@ export function DashboardClient({
           </button>
           <button
             type="button"
+            aria-pressed={activeTab === "rentals"}
             onClick={() => setActiveTab("rentals")}
             className={`border-b-2 px-1 py-3 text-sm font-semibold transition ${
               activeTab === "rentals"
@@ -411,6 +416,7 @@ export function DashboardClient({
           </button>
           <button
             type="button"
+            aria-pressed={activeTab === "listings"}
             onClick={() => setActiveTab("listings")}
             className={`border-b-2 px-1 py-3 text-sm font-semibold transition ${
               activeTab === "listings"
@@ -425,15 +431,11 @@ export function DashboardClient({
 
       {/* Tab 1: Incoming Bookings (As Owner) */}
       {activeTab === "incoming" && (
-        <div className="space-y-4">
+        <div className="booking-panel space-y-4">
           {incomingBookings.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
               <p className="text-sm font-semibold text-slate-700">
-                No incoming rental requests yet.
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                When UVAS students request your listed equipment, they will
-                appear here.
+                No booking requests yet.
               </p>
             </div>
           ) : (
@@ -633,11 +635,11 @@ export function DashboardClient({
 
       {/* Tab 2: My Rentals (As Renter) */}
       {activeTab === "rentals" && (
-        <div className="space-y-4">
+        <div className="booking-panel space-y-4">
           {myRentals.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
               <p className="text-sm font-semibold text-slate-700">
-                You haven&apos;t borrowed any campus gear yet.
+                No rentals yet.
               </p>
               <Link
                 href="/explore"
@@ -714,7 +716,7 @@ export function DashboardClient({
                     <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950">
                       <p className="font-semibold">Meetup PIN</p>
                       <p className="my-1 font-mono text-3xl font-bold tracking-[0.25em]">{r.pickupPin}</p>
-                      Share this 4-digit PIN with the owner at {r.pickupPoint} to start your rental.
+                      Share this PIN with the owner at {r.pickupPoint} after inspecting the gear.
                     </div>
                   )}
                   <RentalActions status={r.status} startDate={r.startDate} reported={r.returnReportedAt}
@@ -771,11 +773,11 @@ export function DashboardClient({
 
       {/* Tab 3: My Listings */}
       {activeTab === "listings" && (
-        <div className="space-y-4">
+        <div className="booking-panel space-y-4">
           {myListings.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
               <p className="text-sm font-semibold text-slate-700">
-                You haven&apos;t listed any equipment yet.
+                No listings yet.
               </p>
               <Link
                 href="/list-item"
@@ -881,213 +883,211 @@ export function DashboardClient({
       )}
 
       {/* Return & Condition Confirmation Modal */}
-      {returnTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-          <form
-            onSubmit={submitReturn}
-            className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
-          >
-            <h3 className="text-lg font-bold text-slate-900">
-              Confirm Equipment Return
-            </h3>
-            <p className="text-sm text-slate-600">
-              Item: <strong>{returnTarget.itemTitle}</strong>
-              <br />
-              Renter: <strong>{returnTarget.peerName}</strong> (
-              {returnTarget.peerRollNumber})
-            </p>
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
-              Confirming return will mark this rental as{" "}
-              <strong>Returned</strong> and release the{" "}
-              <strong>{formatPkr(returnTarget.depositPkr)}</strong> refundable
-              security deposit.
-            </div>
-
-            <label
-              htmlFor="confirm-condition-checkbox"
-              className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 p-3 text-xs font-medium text-slate-800"
+      <OverlayPresence>
+        {returnTarget && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+            <form
+              onSubmit={submitReturn}
+              className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
             >
-              <input
-                id="confirm-condition-checkbox"
-                name="conditionConfirmed"
-                type="checkbox"
-                autoComplete="off"
-                checked={conditionConfirmed}
-                onChange={(e) => setConditionConfirmed(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
-              />
-              <span>
-                <strong>Before &amp; After Item Condition Confirmed:</strong> I
-                have inspected the returned item at the UVAS handoff point and
-                confirm it is in good working order.
-              </span>
-            </label>
+              <h3 className="text-lg font-bold text-slate-900">
+                Confirm Equipment Return
+              </h3>
+              <p className="text-sm text-slate-600">
+                Item: <strong>{returnTarget.itemTitle}</strong>
+                <br />
+                Renter: <strong>{returnTarget.peerName}</strong> (
+                {returnTarget.peerRollNumber})
+              </p>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+                Confirming the return releases the <strong>{formatPkr(returnTarget.depositPkr)}</strong> deposit.
+              </div>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setReturnTarget(null)}
-                className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              <label
+                htmlFor="confirm-condition-checkbox"
+                className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 p-3 text-xs font-medium text-slate-800"
               >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={!conditionConfirmed || busyId === returnTarget.id}
-                className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
-              >
-                Confirm Return &amp; Release Deposit
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+                <input
+                  id="confirm-condition-checkbox"
+                  name="conditionConfirmed"
+                  type="checkbox"
+                  autoComplete="off"
+                  checked={conditionConfirmed}
+                  onChange={(e) => setConditionConfirmed(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
+                />
+                <span>
+                  I inspected the returned gear and confirmed it is complete and in good working order.
+                </span>
+              </label>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setReturnTarget(null)}
+                  className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={!conditionConfirmed || busyId === returnTarget.id}
+                  className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                >
+                  Confirm Return &amp; Release Deposit
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+      </OverlayPresence>
 
       {/* Report Damage / Dispute Modal */}
-      {disputeTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-          <form
-            onSubmit={submitDispute}
-            className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
-          >
-            <h3 className="text-lg font-bold text-rose-800">
-              Report Damage / Dispute
-            </h3>
-            <p className="text-xs text-slate-600">
-              Reporting damage on <strong>{disputeTarget.itemTitle}</strong>{" "}
-              will mark the booking as <strong>Disputed</strong> and set the
-              security deposit ({formatPkr(disputeTarget.depositPkr)}) status to{" "}
-              <strong>Held</strong> until an admin resolves the dispute.
-            </p>
-            <div>
-              <label
-                htmlFor="dispute-note-input"
-                className="mb-1.5 block text-xs font-semibold text-slate-800"
-              >
-                Damage / Dispute Details
-              </label>
-              <textarea
-                id="dispute-note-input"
-                name="disputeNote"
-                rows={4}
-                required
-                minLength={10}
-                autoComplete="off"
-                value={disputeNote}
-                onChange={(e) => setDisputeNote(e.target.value)}
-                placeholder="Describe the missing accessory or physical damage observed during campus inspection..."
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-rose-500 focus:outline-none"
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setDisputeTarget(null)}
-                className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={
-                  disputeNote.trim().length < 10 || busyId === disputeTarget.id
-                }
-                className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
-              >
-                Submit Dispute &amp; Hold Deposit
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      <OverlayPresence>
+        {disputeTarget && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+            <form
+              onSubmit={submitDispute}
+              className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+            >
+              <h3 className="text-lg font-bold text-rose-800">
+                Report Damage / Dispute
+              </h3>
+              <p className="text-xs text-slate-600">
+                Reporting <strong>{disputeTarget.itemTitle}</strong> holds the {formatPkr(disputeTarget.depositPkr)} deposit for admin review.
+              </p>
+              <div>
+                <label
+                  htmlFor="dispute-note-input"
+                  className="mb-1.5 block text-xs font-semibold text-slate-800"
+                >
+                  Damage / Dispute Details
+                </label>
+                <textarea
+                  id="dispute-note-input"
+                  name="disputeNote"
+                  rows={4}
+                  required
+                  minLength={10}
+                  autoComplete="off"
+                  value={disputeNote}
+                  onChange={(e) => setDisputeNote(e.target.value)}
+                  placeholder="What was damaged or missing at return?"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-rose-500 focus:outline-none"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setDisputeTarget(null)}
+                  className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    disputeNote.trim().length < 10 || busyId === disputeTarget.id
+                  }
+                  className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                >
+                  Submit Dispute &amp; Hold Deposit
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+      </OverlayPresence>
 
       {/* Peer Review Modal */}
-      {reviewTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-          <form
-            onSubmit={submitReview}
-            className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
-          >
-            <h3 className="text-lg font-bold text-slate-900">
-              Rate {reviewTarget.roleLabel}: {reviewTarget.peerName}
-            </h3>
-            <div>
-              <label
-                htmlFor="review-rating-select"
-                className="mb-1.5 block text-xs font-semibold text-slate-800"
-              >
-                Star Rating (1–5 ★)
-              </label>
-              <select
-                id="review-rating-select"
-                name="rating"
-                autoComplete="off"
-                value={reviewRating}
-                onChange={(e) => setReviewRating(Number(e.target.value))}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900"
-              >
-                <option value={5}>5 ★ — Excellent &amp; Punctual</option>
-                <option value={4}>4 ★ — Very Good</option>
-                <option value={3}>3 ★ — Good / Acceptable</option>
-                <option value={2}>2 ★ — Minor Issues</option>
-                <option value={1}>1 ★ — Poor Experience</option>
-              </select>
-            </div>
-            <fieldset>
-              <legend className="mb-2 text-xs font-semibold text-slate-800">Quick tags (optional)</legend>
-              <div className="flex flex-wrap gap-2">
-                {REVIEW_TAGS.map(tag => (
-                  <button key={tag} type="button" aria-pressed={reviewTags.includes(tag)}
-                    onClick={() => setReviewTags(tags => tags.includes(tag)
-                      ? tags.filter(t => t !== tag) : [...tags, tag])}
-                    className="rounded-full border px-3 py-1.5 text-xs text-slate-700 aria-pressed:border-emerald-700 aria-pressed:bg-emerald-700 aria-pressed:text-white">
-                    {tag}
-                  </button>
-                ))}
+      <OverlayPresence>
+        {reviewTarget && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+            <form
+              onSubmit={submitReview}
+              className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+            >
+              <h3 className="text-lg font-bold text-slate-900">
+                Rate {reviewTarget.roleLabel}: {reviewTarget.peerName}
+              </h3>
+              <div>
+                <label
+                  htmlFor="review-rating-select"
+                  className="mb-1.5 block text-xs font-semibold text-slate-800"
+                >
+                  Star Rating (1–5 ★)
+                </label>
+                <select
+                  id="review-rating-select"
+                  name="rating"
+                  autoComplete="off"
+                  value={reviewRating}
+                  onChange={(e) => setReviewRating(Number(e.target.value))}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900"
+                >
+                  <option value={5}>5 ★ — Excellent &amp; Punctual</option>
+                  <option value={4}>4 ★ — Very Good</option>
+                  <option value={3}>3 ★ — Good / Acceptable</option>
+                  <option value={2}>2 ★ — Minor Issues</option>
+                  <option value={1}>1 ★ — Poor Experience</option>
+                </select>
               </div>
-            </fieldset>
-            <div>
-              <label
-                htmlFor="review-comment-input"
-                className="mb-1.5 block text-xs font-semibold text-slate-800"
-              >
-                Review Comment
-              </label>
-              <textarea
-                id="review-comment-input"
-                name="comment"
-                rows={3}
-                required
-                minLength={3}
-                autoComplete="off"
-                value={reviewComment}
-                onChange={(e) => setReviewComment(e.target.value)}
-                placeholder="Share how the UVAS campus handoff and equipment condition went..."
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900"
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setReviewTarget(null)}
-                className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={
-                  reviewComment.trim().length < 3 ||
-                  busyId === reviewTarget.bookingId
-                }
-                className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
-              >
-                Submit Review
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+              <fieldset>
+                <legend className="mb-2 text-xs font-semibold text-slate-800">Quick tags (optional)</legend>
+                <div className="flex flex-wrap gap-2">
+                  {REVIEW_TAGS.map(tag => (
+                    <button key={tag} type="button" aria-pressed={reviewTags.includes(tag)}
+                      onClick={() => setReviewTags(tags => tags.includes(tag)
+                        ? tags.filter(t => t !== tag) : [...tags, tag])}
+                      className="rounded-full border px-3 py-1.5 text-xs text-slate-700 aria-pressed:border-emerald-700 aria-pressed:bg-emerald-700 aria-pressed:text-white">
+                      {tag}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+              <div>
+                <label
+                  htmlFor="review-comment-input"
+                  className="mb-1.5 block text-xs font-semibold text-slate-800"
+                >
+                  Review Comment
+                </label>
+                <textarea
+                  id="review-comment-input"
+                  name="comment"
+                  rows={3}
+                  required
+                  minLength={3}
+                  autoComplete="off"
+                  value={reviewComment}
+                  onChange={(e) => setReviewComment(e.target.value)}
+                  placeholder="How did the handover go?"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setReviewTarget(null)}
+                  className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    reviewComment.trim().length < 3 ||
+                    busyId === reviewTarget.bookingId
+                  }
+                  className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                >
+                  Submit Review
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+      </OverlayPresence>
     </div>
   );
 }

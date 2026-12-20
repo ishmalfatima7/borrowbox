@@ -23,11 +23,10 @@ export default async function ListItemPage() {
       <div className="space-y-2">
         <VerifiedBadge department={user.department} />
         <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">
-          List Your Campus Equipment
+          List an Item
         </h1>
         <p className="text-sm text-slate-600">
-          Share cameras, projectors, camping gear, or event audio with fellow
-          UVAS students. You keep 88% of every rental.
+          Set your daily rate and choose where to meet on campus.
         </p>
       </div>
 

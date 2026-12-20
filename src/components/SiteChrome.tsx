@@ -22,7 +22,7 @@ export function SiteChrome({
         <strong>Campus Demo Mode</strong> — Simulated local payments only; no real money moves.
       </div>
       <Navbar user={user} />
-      <main className="flex-1">{children}</main>
+      <main key={pathname} className="marketplace-page flex-1">{children}</main>
       <Footer role={user?.role} />
     </>
   );

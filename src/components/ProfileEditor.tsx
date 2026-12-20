@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Camera, Check, ChevronDown, Pencil, X } from "lucide-react";
 import { faculties } from "@/lib/uvas-catalog";
+import { OverlayPresence } from "./OverlayPresence";
 import { Avatar } from "./Avatar";
 
 export interface StudentProfile {
@@ -171,7 +172,7 @@ function ProfileModal({ initial, onClose }: { initial: StudentProfile; onClose: 
             <input className={field} required autoComplete="name" minLength={2} maxLength={80} value={profile.name}
               onChange={e => setProfile({ ...profile, name: e.target.value })} />
           </label>
-          <p className="text-xs text-slate-500">Public listings show your first name and last initial. Academic details are optional.</p>
+          <p className="text-xs text-slate-500">Others see your first name and last initial. Student details below are optional.</p>
           <CatalogPicker title="Department" kind="departments" value={profile.department}
             onChange={department => setProfile({ ...profile, department })} />
           <CatalogPicker title="Degree Program" kind="programs" value={profile.degreeProgram || ""}
@@ -204,11 +205,13 @@ export function ProfileEditor({ profile }: { profile: StudentProfile }) {
       <button type="button" className={outline} onClick={() => setOpen(true)}>
         <Pencil size={15} /> Edit Profile
       </button>
-      {(open || fromMenu) && <ProfileModal initial={profile} onClose={saved => {
-        setOpen(false);
-        if (fromMenu) router.replace("/dashboard", { scroll: false });
-        if (saved) router.refresh();
-      }} />}
+      <OverlayPresence>
+        {(open || fromMenu) && <ProfileModal initial={profile} onClose={saved => {
+          setOpen(false);
+          if (fromMenu) router.replace("/dashboard", { scroll: false });
+          if (saved) router.refresh();
+        }} />}
+      </OverlayPresence>
     </>
   );
 }

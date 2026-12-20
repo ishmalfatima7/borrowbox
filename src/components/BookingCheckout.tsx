@@ -245,8 +245,8 @@ export function BookingCheckout({
           Deposit &amp; Safe Return Rules
         </summary>
         <div className="space-y-2 pb-4 leading-relaxed">
-          <p>Light marks from normal use are fine. Broken parts, liquid damage and missing accessories may lead to deductions.</p>
-          <p>The owner has 24 hours to inspect the return. A safe return releases the deposit. In a dispute, the deposit stays on hold until an admin reviews it.</p>
+          <p>Normal wear is fine. Damage or missing parts may reduce your refund.</p>
+          <p>Owners have 24 hours to inspect returns. Disputed deposits stay on hold for admin review.</p>
           <Link href="/policy" target="_blank" className="font-semibold text-emerald-800 underline">
             Rental &amp; Deposit Policy
           </Link>
@@ -280,9 +280,9 @@ export function BookingCheckout({
           <div className="flex items-start gap-2.5">
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
             <div>
-              <p className="font-bold">Rental Request Submitted!</p>
+              <p className="font-bold">Request sent</p>
               <p className="mt-1 text-xs text-emerald-800">
-                The owner will review your request and confirm campus handoff at{" "}
+                Waiting for the owner to confirm pickup at{" "}
                 <strong>{pickupPoint}</strong>.
               </p>
             </div>
@@ -291,17 +291,16 @@ export function BookingCheckout({
             href="/dashboard"
             className="inline-flex w-full items-center justify-center rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800"
           >
-            Track in My Dashboard
+            Track request
           </Link>
         </div>
       ) : isOwner ? (
         <div className="mt-5 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
           <p className="font-semibold text-slate-900">
-            This is your campus listing.
+            This is your listing.
           </p>
           <p className="text-xs text-slate-600">
-            Owners cannot book their own equipment. You can edit details or
-            manage incoming requests from your dashboard.
+            Manage booking requests in your dashboard.
           </p>
           <div className="flex gap-2">
             <Link
@@ -320,7 +319,7 @@ export function BookingCheckout({
         </div>
       ) : !isAvailable ? (
         <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-          This listing is currently paused by its owner and cannot be booked.
+          The owner has paused this listing.
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="mt-5 space-y-4 pb-16 lg:pb-0">
@@ -388,7 +387,7 @@ export function BookingCheckout({
               className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-700"
             >
               <MapPin className="h-3.5 w-3.5 text-emerald-600" />
-              Preferred UVAS pickup point (owner confirms)
+              Pickup point (subject to owner approval)
             </label>
             <select
               id="booking-pickup-point"
@@ -483,17 +482,17 @@ export function BookingCheckout({
               <span>Total due</span><span>{formatPkr(pricing.totalDuePkr)}</span>
             </div>
             <div className="flex justify-between gap-2">
-              <span>Returned after safe return</span><span>− {formatPkr(depositPkr)}</span>
+              <span>Deposit refund</span><span>− {formatPkr(depositPkr)}</span>
             </div>
             <div className="flex justify-between gap-2 font-bold text-emerald-800">
               <span>If returned on time &amp; undamaged:<br />Your net rental cost</span><span>{formatPkr(pricing.subtotalPkr)}</span>
             </div>
-            <p className="pt-1 italic leading-relaxed">No extra buyer fees. The 12% owner commission comes from the rental subtotal.</p>
+            <p className="pt-1 italic leading-relaxed">No renter fee. The 12% owner commission comes out of the rental price.</p>
           </div>
 
           <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-relaxed text-amber-950">
             <h3 className="font-bold">Booking &amp; Cancellation Rules</h3>
-            <p>Free while pending or at least 24 hours before noon PKT on the pickup date. Later cancellations need owner agreement. Each late day costs one daily rate from the deposit.</p>
+            <p>Cancel free while pending or until noon PKT the day before pickup. Later cancellations need owner approval. Each late day costs one day’s rent from the deposit.</p>
             <label className="flex items-start gap-2 font-semibold">
               <input type="checkbox" name="rulesAccepted" required className="mt-1 accent-emerald-700" />
               <span>I agree to the <Link href="/policy" target="_blank" className="underline">rental, cancellation &amp; deposit rules</Link></span>

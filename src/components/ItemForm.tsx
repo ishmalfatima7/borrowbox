@@ -191,10 +191,6 @@ export function ItemForm({ mode, initialItem }: ItemFormProps) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      <aside className="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm leading-relaxed text-emerald-950">
-        <h2 className="font-bold">Owner Listing Tips</h2>
-        <p className="mt-1">Upload 1–6 clear owner-taken photos, note any minor scratches honestly, and set a fair refundable deposit.</p>
-      </aside>
       {formError && (
         <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
@@ -212,7 +208,7 @@ export function ItemForm({ mode, initialItem }: ItemFormProps) {
                   Equipment Photos
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Upload 1–6 clear photos (JPEG, PNG, or WebP, max 4MB each).
+                  Upload 1–6 clear photos you took. JPEG, PNG or WebP, up to 4 MB each.
                 </p>
               </div>
               <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
@@ -273,9 +269,6 @@ export function ItemForm({ mode, initialItem }: ItemFormProps) {
                       <span className="mt-2 text-xs font-semibold text-slate-700">
                         Add Photos
                       </span>
-                      <span className="mt-0.5 text-[11px] text-slate-500">
-                        Max 4MB • JPG/PNG/WebP
-                      </span>
                     </>
                   )}
                   <input
@@ -302,7 +295,7 @@ export function ItemForm({ mode, initialItem }: ItemFormProps) {
           {/* Core Details */}
           <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 className="text-base font-bold text-slate-900">
-              Item Details & Campus Handoff
+              Item details
             </h2>
 
             <div>
@@ -439,7 +432,7 @@ export function ItemForm({ mode, initialItem }: ItemFormProps) {
                 htmlFor="item-pickup-point"
                 className="mb-1.5 block text-sm font-semibold text-slate-800"
               >
-                Preferred UVAS Campus Pickup Point
+                Campus pickup point
               </label>
               <select
                 id="item-pickup-point"
@@ -472,7 +465,7 @@ export function ItemForm({ mode, initialItem }: ItemFormProps) {
                 required
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Describe what's included (batteries, bag, cables, charger), usage instructions, and ideal campus events."
+                placeholder="List the accessories and note any scratches or faults."
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
               />
               {fieldErrors.description && (
@@ -496,7 +489,7 @@ export function ItemForm({ mode, initialItem }: ItemFormProps) {
                   onChange={(e) => setIsAvailable(e.target.checked)}
                   className="h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
                 />
-                <span>Listing is active and visible for student rentals</span>
+                <span>Show this listing on the marketplace</span>
               </label>
             )}
           </div>
@@ -509,13 +502,10 @@ export function ItemForm({ mode, initialItem }: ItemFormProps) {
               <Calculator className="h-5 w-5" />
               <h3 className="text-base font-bold">Owner Payout Preview</h3>
             </div>
-            <p className="mt-1 text-xs text-slate-500">
-              BorrowBox charges a flat 12% owner commission per rental day.
-            </p>
 
             <div className="mt-5 space-y-3 border-t border-slate-100 pt-4 text-sm">
               <div className="flex items-center justify-between text-slate-700">
-                <span>Daily Rate (1 day)</span>
+                <span>Daily rate</span>
                 <span className="font-semibold">
                   {formatPkr(dailyPreview.subtotalPkr)}
                 </span>

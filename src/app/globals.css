@@ -19,3 +19,80 @@ body {
     text-wrap: balance;
   }
 }
+
+/* Keep sticky checkout in the document scroll context. */
+@keyframes page-enter {
+  from { opacity: 0.01; }
+  to { opacity: 1; }
+}
+
+@keyframes panel-enter {
+  from { opacity: 0; scale: 0.98; }
+  to { opacity: 1; scale: 1; }
+}
+
+@keyframes panel-exit {
+  to { opacity: 0; scale: 0.98; }
+}
+
+@keyframes shade-exit {
+  to { opacity: 0; }
+}
+
+:is(button, a[href]):focus-visible {
+  outline: 2px solid #047857;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .marketplace-page {
+    animation: page-enter 180ms ease-out;
+  }
+
+  .booking-panel {
+    animation: page-enter 150ms ease-out;
+  }
+
+  :is(button:enabled, a.rounded-xl, a.rounded-full, a.group) {
+    transition-property: color, background-color, border-color, box-shadow, transform, scale;
+    transition-duration: 150ms;
+    transition-timing-function: ease-out;
+  }
+
+  :is(button:enabled, a.rounded-xl, a.rounded-full, a.group):active {
+    scale: 0.98;
+    transition-duration: 75ms;
+  }
+
+  .overlay-motion > dialog[open],
+  .overlay-motion > .fixed > form {
+    animation: panel-enter 150ms ease-out;
+  }
+
+  .inspect-drawer {
+    transform-origin: right center;
+  }
+
+  .overlay-motion > dialog::backdrop,
+  .overlay-motion > .fixed {
+    animation: page-enter 150ms ease-out;
+  }
+
+  .overlay-motion[data-leaving] > dialog[open],
+  .overlay-motion[data-leaving] > .fixed > form {
+    animation: panel-exit 150ms ease-in forwards;
+  }
+
+  .overlay-motion[data-leaving] > dialog::backdrop,
+  .overlay-motion[data-leaving] > .fixed {
+    animation: shade-exit 150ms ease-in forwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, dialog::backdrop {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

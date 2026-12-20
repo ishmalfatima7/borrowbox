@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { BookingLedger, PaymentSummary } from "./BookingLedger";
 import { OverviewCharts } from "./OverviewCharts";
+import { OverlayPresence } from "@/components/OverlayPresence";
 import { ConfirmAction } from "@/components/ConfirmAction";
 import { bookingRef, depositLabel, formatDay } from "@/lib/booking";
 import { countLabel, filterLedger, filterListings, filterUsers, type ReportName } from "@/lib/ledger";
@@ -45,6 +46,12 @@ import type {
   AdminOverviewPayload,
   AdminRangeKey,
 } from "@/lib/admin-data";
+
+function openDrawer(dialog: HTMLDialogElement | null) {
+  if (!dialog) return;
+  dialog.showModal();
+  return () => dialog.close();
+}
 
 type AdminTab =
   | "overview"
@@ -1112,264 +1119,267 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
               ))}
             </div>
           )}
-          {confirmation && (
-            <ConfirmAction title={confirmation.action + " " + (confirmation.action === "Suspend" ? "account?" : "listing?")}
-              message={confirmation.title + (confirmation.action === "Remove"
-                ? " and its booking and review history will be permanently removed." : " · This action will be logged.")}
-              action={confirmation.action} needsReason busy={busyId !== null} error={bannerError}
-              onCancel={() => { setConfirmation(null); setBannerError(null); }}
-              onConfirm={reason => moderate(confirmation.action, confirmation.id, reason)} />
-          )}
+          <OverlayPresence>
+            {confirmation && (
+              <ConfirmAction title={confirmation.action + " " + (confirmation.action === "Suspend" ? "account?" : "listing?")}
+                message={confirmation.title + (confirmation.action === "Remove"
+                  ? " and its booking and review history will be permanently removed." : " · This action will be logged.")}
+                action={confirmation.action} needsReason busy={busyId !== null} error={bannerError}
+                onCancel={() => { setConfirmation(null); setBannerError(null); }}
+                onConfirm={reason => moderate(confirmation.action, confirmation.id, reason)} />
+            )}
+          </OverlayPresence>
         </main>
       </div>
 
       {/* Right-Side Booking Detail Drawer */}
-      {selectedBooking && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-xs">
-          <div
-            className="flex-1"
-            onClick={() => setSelectedBooking(null)}
-          />
-          <div className="relative h-full w-full max-w-md overflow-y-auto border-l border-slate-200 bg-white p-6 shadow-2xl">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
-              <div>
-                <p className="whitespace-nowrap font-mono text-[11px] text-slate-500">
-                  {bookingRef(selectedBooking.id)}
-                </p>
-                <h2 className="mt-1 text-lg font-extrabold text-slate-900">
-                  {selectedBooking.itemTitle}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedBooking(null)}
-                className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100"
-                aria-label="Close drawer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="mt-5 space-y-5 text-xs">
-              <div className="flex flex-wrap gap-2">
-                <span
-                  className={`rounded-full border px-2.5 py-0.5 font-semibold capitalize ${
-                    STATUS_BADGES[selectedBooking.status] ??
-                    "bg-slate-100 text-slate-700 border-slate-200"
-                  }`}
+      <OverlayPresence>
+        {selectedBooking && (
+          <dialog ref={openDrawer} aria-label="Booking details"
+            onCancel={event => { event.preventDefault(); setSelectedBooking(null); }}
+            onClick={event => { if (event.target === event.currentTarget) setSelectedBooking(null); }}
+            className="inspect-drawer m-0 ml-auto h-dvh max-h-none w-full max-w-md bg-white p-0 text-slate-900 backdrop:bg-slate-900/40">
+            <div className="relative h-full w-full max-w-md overflow-y-auto border-l border-slate-200 bg-white p-6 shadow-2xl">
+              <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                  <p className="whitespace-nowrap font-mono text-[11px] text-slate-500">
+                    {bookingRef(selectedBooking.id)}
+                  </p>
+                  <h2 className="mt-1 text-lg font-extrabold text-slate-900">
+                    {selectedBooking.itemTitle}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedBooking(null)}
+                  className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100"
+                  aria-label="Close drawer"
                 >
-                  Status: {selectedBooking.status}
-                </span>
-                <span
-                  className={`rounded-full border px-2.5 py-0.5 font-semibold capitalize ${
-                    DEPOSIT_BADGES[selectedBooking.depositStatus] ??
-                    "bg-slate-100 text-slate-700 border-slate-200"
-                  }`}
-                >
-                  Deposit: {depositLabel(selectedBooking)}
-                </span>
+                  <X className="h-4 w-4" />
+                </button>
               </div>
 
-              {/* Lifecycle Timeline */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <p className="mb-2.5 font-bold text-slate-800">
-                  Booking Lifecycle Timeline
-                </p>
-                <ol className="space-y-2 text-[11px]">
-                  <li className="flex justify-between">
-                    <span className="font-semibold text-slate-700">
-                      1. Requested
-                    </span>
-                    <span className="text-slate-500">
-                      {selectedBooking.createdAtPkt}
-                    </span>
-                  </li>
-                  <li className="flex justify-between">
-                    <span className="font-semibold text-slate-700">
-                      2. Approved / PIN
-                    </span>
-                    <span className="text-slate-500">
-                      {selectedBooking.pickupPin
-                        ? `PIN ${selectedBooking.pickupPin}`
-                        : selectedBooking.status === "requested" ||
-                          ["declined", "cancelled"].includes(selectedBooking.status)
-                        ? "Pending / N/A"
-                        : "Confirmed"}
-                    </span>
-                  </li>
-                  <li className="flex justify-between">
-                    <span className="font-semibold text-slate-700">
-                      3. Handed Over
-                    </span>
-                    <span className="text-slate-500">
-                      {selectedBooking.handedOverAt ??
-                        (selectedBooking.status === "active" ||
-                        selectedBooking.status === "returned"
-                          ? "Active on campus"
-                          : "—")}
-                    </span>
-                  </li>
-                  <li className="flex justify-between">
-                    <span className="font-semibold text-slate-700">
-                      4. {selectedBooking.status === "active" && selectedBooking.returnedAt ? "Handback reported" : "Returned"}
-                    </span>
-                    <span className="text-slate-500">
-                      {selectedBooking.returnedAt ??
-                        (selectedBooking.status === "returned"
-                          ? "Confirmed"
-                          : "—")}
-                    </span>
-                  </li>
-                  <li className="flex justify-between border-t border-slate-200 pt-2">
-                    <span className="font-bold text-slate-800">
-                      5. Deposit Status
-                    </span>
-                    <span className="font-bold capitalize text-emerald-700">
-                      {depositLabel(selectedBooking)}
-                    </span>
-                  </li>
-                </ol>
-              </div>
+              <div className="mt-5 space-y-5 text-xs">
+                <div className="flex flex-wrap gap-2">
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 font-semibold capitalize ${
+                      STATUS_BADGES[selectedBooking.status] ??
+                      "bg-slate-100 text-slate-700 border-slate-200"
+                    }`}
+                  >
+                    Status: {selectedBooking.status}
+                  </span>
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 font-semibold capitalize ${
+                      DEPOSIT_BADGES[selectedBooking.depositStatus] ??
+                      "bg-slate-100 text-slate-700 border-slate-200"
+                    }`}
+                  >
+                    Deposit: {depositLabel(selectedBooking)}
+                  </span>
+                </div>
 
-              {/* Parties & Pickup */}
-              <div className="space-y-2 rounded-xl border border-slate-200 p-4">
-                <p>
-                  <strong>Renter:</strong> {selectedBooking.renterName} (
-                  {selectedBooking.renterRollNumber})
-                </p>
-                <p>
-                  <strong>Owner:</strong> {selectedBooking.ownerName} (
-                  {selectedBooking.ownerRollNumber})
-                </p>
-                <p>
-                  <strong>Dates:</strong> {formatDay(selectedBooking.startDate)} → {formatDay(selectedBooking.endDate)} ({countLabel(selectedBooking.daysCount, "day")})
-                </p>
-                <p>
-                  <strong>Campus Pickup:</strong> {selectedBooking.pickupPoint}
-                </p>
-                <p>
-                  <strong>Payment:</strong> {selectedBooking.paymentMethod} (
-                  {selectedBooking.paymentStatus.replaceAll("_", " ")})
-                  {selectedBooking.paymentReference
-                    ? ` • Ref: ${selectedBooking.paymentReference}`
-                    : ""}
-                </p>
-              </div>
+                {/* Lifecycle Timeline */}
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <p className="mb-2.5 font-bold text-slate-800">
+                    Booking Lifecycle Timeline
+                  </p>
+                  <ol className="space-y-2 text-[11px]">
+                    <li className="flex justify-between">
+                      <span className="font-semibold text-slate-700">
+                        1. Requested
+                      </span>
+                      <span className="text-slate-500">
+                        {selectedBooking.createdAtPkt}
+                      </span>
+                    </li>
+                    <li className="flex justify-between">
+                      <span className="font-semibold text-slate-700">
+                        2. Approved / PIN
+                      </span>
+                      <span className="text-slate-500">
+                        {selectedBooking.pickupPin
+                          ? `PIN ${selectedBooking.pickupPin}`
+                          : selectedBooking.status === "requested" ||
+                            ["declined", "cancelled"].includes(selectedBooking.status)
+                          ? "Pending / N/A"
+                          : "Confirmed"}
+                      </span>
+                    </li>
+                    <li className="flex justify-between">
+                      <span className="font-semibold text-slate-700">
+                        3. Handed Over
+                      </span>
+                      <span className="text-slate-500">
+                        {selectedBooking.handedOverAt ??
+                          (selectedBooking.status === "active" ||
+                          selectedBooking.status === "returned"
+                            ? "Active on campus"
+                            : "—")}
+                      </span>
+                    </li>
+                    <li className="flex justify-between">
+                      <span className="font-semibold text-slate-700">
+                        4. {selectedBooking.status === "active" && selectedBooking.returnedAt ? "Handback reported" : "Returned"}
+                      </span>
+                      <span className="text-slate-500">
+                        {selectedBooking.returnedAt ??
+                          (selectedBooking.status === "returned"
+                            ? "Confirmed"
+                            : "—")}
+                      </span>
+                    </li>
+                    <li className="flex justify-between border-t border-slate-200 pt-2">
+                      <span className="font-bold text-slate-800">
+                        5. Deposit Status
+                      </span>
+                      <span className="font-bold capitalize text-emerald-700">
+                        {depositLabel(selectedBooking)}
+                      </span>
+                    </li>
+                  </ol>
+                </div>
 
-              {/* Financials */}
-              <div className="space-y-1.5 rounded-xl border border-slate-200 p-4 tabular-nums">
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Rental Subtotal</span>
-                  <span className="font-bold">
-                    {formatPkr(selectedBooking.subtotalPkr)}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">12% owner commission</span>
-                  <span className="font-semibold text-emerald-700">
-                    {formatPkr(selectedBooking.commissionPkr)}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">Owner Payout (88%)</span>
-                  <span className="font-semibold">
-                    {formatPkr(selectedBooking.ownerPayoutPkr)}
-                  </span>
-                </div>
-                <div className="flex justify-between border-t border-slate-100 pt-1.5">
-                  <span className="text-slate-600">Security Deposit</span>
-                  <span className="font-bold">
-                    {formatPkr(selectedBooking.depositPkr)}
-                  </span>
-                </div>
-              </div>
-
-              {/* Receipt Preview */}
-              {selectedBooking.paymentReceiptUrl && (
+                {/* Parties & Pickup */}
                 <div className="space-y-2 rounded-xl border border-slate-200 p-4">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-800">
-                      Payment Receipt
+                  <p>
+                    <strong>Renter:</strong> {selectedBooking.renterName} (
+                    {selectedBooking.renterRollNumber})
+                  </p>
+                  <p>
+                    <strong>Owner:</strong> {selectedBooking.ownerName} (
+                    {selectedBooking.ownerRollNumber})
+                  </p>
+                  <p>
+                    <strong>Dates:</strong> {formatDay(selectedBooking.startDate)} → {formatDay(selectedBooking.endDate)} ({countLabel(selectedBooking.daysCount, "day")})
+                  </p>
+                  <p>
+                    <strong>Campus Pickup:</strong> {selectedBooking.pickupPoint}
+                  </p>
+                  <p>
+                    <strong>Payment:</strong> {selectedBooking.paymentMethod} (
+                    {selectedBooking.paymentStatus.replaceAll("_", " ")})
+                    {selectedBooking.paymentReference
+                      ? ` • Ref: ${selectedBooking.paymentReference}`
+                      : ""}
+                  </p>
+                </div>
+
+                {/* Financials */}
+                <div className="space-y-1.5 rounded-xl border border-slate-200 p-4 tabular-nums">
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Rental Subtotal</span>
+                    <span className="font-bold">
+                      {formatPkr(selectedBooking.subtotalPkr)}
                     </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">12% owner commission</span>
+                    <span className="font-semibold text-emerald-700">
+                      {formatPkr(selectedBooking.commissionPkr)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Owner Payout (88%)</span>
+                    <span className="font-semibold">
+                      {formatPkr(selectedBooking.ownerPayoutPkr)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between border-t border-slate-100 pt-1.5">
+                    <span className="text-slate-600">Security Deposit</span>
+                    <span className="font-bold">
+                      {formatPkr(selectedBooking.depositPkr)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Receipt Preview */}
+                {selectedBooking.paymentReceiptUrl && (
+                  <div className="space-y-2 rounded-xl border border-slate-200 p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-slate-800">
+                        Payment Receipt
+                      </span>
+                      <a
+                        href={selectedBooking.paymentReceiptUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
+                      >
+                        Open Full <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
                     <a
                       href={selectedBooking.paymentReceiptUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
+                      className="block overflow-hidden rounded-xl border border-slate-200"
                     >
-                      Open Full <ExternalLink className="h-3 w-3" />
+                      <Image
+                        src={selectedBooking.paymentReceiptUrl}
+                        alt="Payment receipt upload"
+                        width={400}
+                        height={240}
+                        className="h-40 w-full object-cover"
+                      />
                     </a>
                   </div>
-                  <a
-                    href={selectedBooking.paymentReceiptUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="block overflow-hidden rounded-xl border border-slate-200"
-                  >
-                    <Image
-                      src={selectedBooking.paymentReceiptUrl}
-                      alt="Payment receipt upload"
-                      width={400}
-                      height={240}
-                      className="h-40 w-full object-cover"
-                    />
-                  </a>
-                </div>
-              )}
+                )}
 
-              {/* Dispute Note & Resolution */}
-              {selectedBooking.disputeNote && (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-900">
-                  <p className="font-bold">Dispute Note</p>
-                  <p className="mt-1">{selectedBooking.disputeNote}</p>
-                </div>
-              )}
-
-              {selectedBooking.status === "disputed" && selectedBooking.depositStatus === "held" && (
-                <div className="space-y-3 rounded-xl border border-rose-200 bg-rose-50/50 p-4">
-                  <p className="font-bold text-rose-900">
-                    Admin Dispute Resolution
-                  </p>
-                  <textarea
-                    id="admin-dispute-resolution-note"
-                    name="disputeResolutionNote"
-                    rows={2}
-                    autoComplete="off"
-                    value={disputeResolutionNote}
-                    onChange={(e) => setDisputeResolutionNote(e.target.value)}
-                    placeholder="Optional admin resolution note..."
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
-                  />
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <button
-                      type="button"
-                      disabled={busyId === selectedBooking.id}
-                      onClick={() =>
-                        handleDisputeResolve(selectedBooking.id, "release")
-                      }
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Release Deposit to Renter
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId === selectedBooking.id}
-                      onClick={() =>
-                        handleDisputeResolve(selectedBooking.id, "deduct")
-                      }
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
-                    >
-                      <XCircle className="h-3.5 w-3.5" />
-                      Deduct Deposit for Owner
-                    </button>
+                {/* Dispute Note & Resolution */}
+                {selectedBooking.disputeNote && (
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-900">
+                    <p className="font-bold">Dispute Note</p>
+                    <p className="mt-1">{selectedBooking.disputeNote}</p>
                   </div>
-                </div>
-              )}
+                )}
+
+                {selectedBooking.status === "disputed" && selectedBooking.depositStatus === "held" && (
+                  <div className="space-y-3 rounded-xl border border-rose-200 bg-rose-50/50 p-4">
+                    <p className="font-bold text-rose-900">
+                      Admin Dispute Resolution
+                    </p>
+                    <textarea
+                      id="admin-dispute-resolution-note"
+                      name="disputeResolutionNote"
+                      rows={2}
+                      autoComplete="off"
+                      value={disputeResolutionNote}
+                      onChange={(e) => setDisputeResolutionNote(e.target.value)}
+                      placeholder="Optional admin resolution note..."
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
+                    />
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <button
+                        type="button"
+                        disabled={busyId === selectedBooking.id}
+                        onClick={() =>
+                          handleDisputeResolve(selectedBooking.id, "release")
+                        }
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Release Deposit to Renter
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === selectedBooking.id}
+                        onClick={() =>
+                          handleDisputeResolve(selectedBooking.id, "deduct")
+                        }
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        Deduct Deposit for Owner
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </dialog>
+        )}
+      </OverlayPresence>
     </div>
   );
 }

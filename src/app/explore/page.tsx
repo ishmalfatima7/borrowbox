@@ -24,7 +24,7 @@ export default async function ExplorePage({
           Explore Campus Gear
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Browse verified equipment available for on-campus pickup at UVAS.
+          Filter by dates, pickup point or daily rate.
         </p>
       </div>
 
@@ -41,11 +41,10 @@ export default async function ExplorePage({
             <PackageSearch className="h-6 w-6" />
           </div>
           <h2 className="mt-4 text-base font-bold text-slate-900">
-            No matching campus items found
+            No matching items
           </h2>
           <p className="mt-1 max-w-sm text-xs text-slate-500">
-            Try clearing your search query, switching categories, or checking
-            another UVAS pickup point.
+            Try different dates or a nearby pickup point.
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-3 text-sm font-semibold">
             <Link href="/explore" className="rounded-xl bg-emerald-700 px-5 py-3 text-white hover:bg-emerald-800">Clear filters</Link>

@@ -36,7 +36,7 @@ export function ItemCard({ item }: { item: ItemCardData }) {
   return (
     <Link
       href={`/items/${item.id}`}
-      className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md"
+      className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition duration-200 hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 motion-safe:hover:-translate-y-0.5"
     >
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100">
         <Image
@@ -44,7 +44,7 @@ export function ItemCard({ item }: { item: ItemCardData }) {
           height={480}
           src={coverImage}
           alt={item.title}
-          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+          className="h-full w-full object-cover transition-transform duration-300 ease-out motion-safe:group-hover:scale-[1.02]"
         />
         <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
           <span

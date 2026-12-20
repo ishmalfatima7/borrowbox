@@ -75,7 +75,7 @@ export default async function ItemDetailPage({ params }: ItemPageProps) {
             {formatPkr(item.dailyPricePkr)} <span className="text-base font-semibold">/ day</span>
           </p>
           <span className="text-slate-400">·</span>
-          <p className="text-sm font-semibold text-slate-700 sm:text-base">Deposit {formatPkr(item.depositPkr)}</p>
+          <p className="text-sm font-semibold text-slate-700 sm:text-base">Refundable deposit {formatPkr(item.depositPkr)}</p>
         </div>
         <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-slate-600">
           <MapPin size={16} className="text-emerald-700" /> {item.campusPickupPoint}
@@ -111,11 +111,10 @@ export default async function ItemDetailPage({ params }: ItemPageProps) {
             <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-4 text-xs text-emerald-900">
               <p className="flex items-center gap-1.5 font-semibold">
                 <CheckCircle2 className="h-4 w-4 text-emerald-700" />
-                On-Campus Safety Policy
+                Campus pickup
               </p>
               <p className="mt-1 text-emerald-800">
-                All BorrowBox handoffs happen exclusively on UVAS campus premises.
-                Inspect the item together at pickup and return.
+                Meet on campus and check the gear together at pickup and return.
               </p>
             </div>
           </div>
@@ -161,7 +160,7 @@ export default async function ItemDetailPage({ params }: ItemPageProps) {
             </h2>
             {reviews.length === 0 ? (
               <p className="mt-2 text-sm text-slate-500">
-                No completed rental reviews yet for this lender.
+                No reviews yet.
               </p>
             ) : (
               <div className="mt-4 space-y-4">

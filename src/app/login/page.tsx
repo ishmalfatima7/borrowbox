@@ -14,7 +14,7 @@ function LoginFormInner() {
     searchParams.get("redirect") || "";
   const redirectPath = /^\/(?![\/\\])[^\\\s]*$/.test(destination) ? destination : "/dashboard";
   const path = redirectPath.split(/[?#]/)[0];
-  const heading = !destination ? "Welcome Back to BorrowBox"
+  const heading = !destination ? "Sign in to BorrowBox"
     : path === "/list-item" ? "Sign in to list an item"
     : path === "/dashboard" ? "Sign in to view your dashboard"
     : path === "/verify-email" ? "Sign in to verify your email"
@@ -84,9 +84,6 @@ function LoginFormInner() {
           <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">
             {heading}
           </h1>
-          <p className="mt-1 text-xs text-slate-500">
-            Use your @uvas.edu.pk account.
-          </p>
         </div>
 
         {searchParams.get("reset") === "1" && (
@@ -166,12 +163,12 @@ function LoginFormInner() {
         </form>
 
         <p className="mt-6 text-center text-xs text-slate-600">
-          New to BorrowBox @ UVAS?{" "}
+          New to BorrowBox?{" "}
           <Link
             href="/signup"
             className="font-semibold text-emerald-700 hover:underline"
           >
-            Create a @uvas.edu.pk account
+            Create an account
           </Link>
         </p>
       </div>

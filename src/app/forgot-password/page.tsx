@@ -67,7 +67,7 @@ export default function ForgotPassword() {
           <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Step {requested ? 2 : 1} of 2</p>
           <h1 className="mt-2 text-2xl font-extrabold tracking-tight">{requested ? "Choose a new password" : "Forgot your password?"}</h1>
           <p role="status" className="mt-2 text-sm leading-relaxed text-slate-600">
-            {message || "Enter your UVAS email to receive a six-digit reset code."}
+            {message || "We’ll send a code to your UVAS email."}
           </p>
         </div>
         <form onSubmit={event => { event.preventDefault(); void submit(requested); }}

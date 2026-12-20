@@ -71,11 +71,10 @@ export default function SignUpPage() {
             <ShieldCheck className="h-6 w-6" />
           </div>
           <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">
-            UVAS Student Sign Up
+            Create your account
           </h1>
           <p className="mt-1 text-xs text-slate-500">
-            Restricted strictly to official{" "}
-            <strong className="text-emerald-700">@uvas.edu.pk</strong> emails.
+            Use your @uvas.edu.pk email to get a verification code.
           </p>
         </div>
 
@@ -115,7 +114,7 @@ export default function SignUpPage() {
               htmlFor="signup-email"
               className="mb-1.5 block text-xs font-semibold text-slate-700"
             >
-              UVAS Email (@uvas.edu.pk)
+              UVAS Email
             </label>
             <input
               id="signup-email"
@@ -136,7 +135,7 @@ export default function SignUpPage() {
           </div>
 
           <p className="text-xs leading-relaxed text-slate-500">
-            After email verification, you can add your program, roll number and photo in your profile.
+            You can add student details later.
           </p>
 
           <div>
@@ -166,7 +165,7 @@ export default function SignUpPage() {
                 {showPassword ? "Hide" : "Show"}
               </button>
             </div>
-            <p className="mt-1 text-xs text-slate-500">Use at least 8 characters. Mix letters, numbers and symbols.</p>
+            <p className="mt-1 text-xs text-slate-500">Mix letters, numbers and symbols.</p>
             {fieldErrors.password && (
               <p className="mt-1 text-xs text-rose-600">
                 {fieldErrors.password[0]}
@@ -196,12 +195,12 @@ export default function SignUpPage() {
         </form>
 
         <p className="mt-6 text-center text-xs text-slate-600">
-          Already have a UVAS account?{" "}
+          Already registered?{" "}
           <Link
             href="/login"
             className="font-semibold text-emerald-700 hover:underline"
           >
-            Sign in here
+            Sign in
           </Link>
         </p>
       </div>
