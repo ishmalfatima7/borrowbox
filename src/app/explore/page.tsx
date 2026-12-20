@@ -33,8 +33,7 @@ export default async function ExplorePage({
         filters={filters}
         today={getKarachiToday()}
         resultCount={results.length}
-      />
-
+      >
       {results.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
@@ -58,6 +57,7 @@ export default async function ExplorePage({
           ))}
         </div>
       )}
+      </ExploreFilters>
     </div>
   );
 }

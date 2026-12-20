@@ -78,7 +78,7 @@ export default async function HomePage() {
           </div>
 
           <div className="relative aspect-[16/10] overflow-hidden rounded-3xl border border-emerald-950/10 bg-emerald-50 shadow-xl shadow-emerald-950/10 lg:col-span-5 lg:aspect-[5/4]">
-            <Image src="/images/hero-campus.webp" priority fill sizes="(min-width:1024px) 45vw, 100vw"
+            <Image src="/images/hero-campus.webp" priority fetchPriority="high" fill sizes="(min-width:1024px) 45vw, 100vw"
               alt="Two students inspecting a DSLR camera together on the UVAS campus"
               className="object-cover object-[70%_center]" />
             {heroListing && (

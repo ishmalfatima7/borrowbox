@@ -125,5 +125,16 @@ export const faculties = [
   }
 ];
 
+// Older student records may use a degree abbreviation as the department.
+export function facultyFor(department: string) {
+  if (department === "DVM") return faculties.find(group => group.faculty.endsWith("(FVS)"));
+  if (department === "BBA / Business School") return faculties.find(group => group.faculty.includes("UBS"));
+  return faculties.find(group => group.departments.includes(department));
+}
+
+export function matchesFaculty(department: string, program: string | null) {
+  return !department || !program || !!facultyFor(department)?.programs.includes(program);
+}
+
 export const departments = new Set(faculties.flatMap(group => group.departments));
 export const degreePrograms = new Set(faculties.flatMap(group => group.programs));

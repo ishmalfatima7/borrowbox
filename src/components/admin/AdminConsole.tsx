@@ -32,6 +32,7 @@ import {
   Activity,
   Lock,
 } from "lucide-react";
+import { HandoverChatLog } from "@/components/BookingChatDrawer";
 import { BookingLedger, PaymentSummary } from "./BookingLedger";
 import { OverviewCharts } from "./OverviewCharts";
 import { OverlayPresence } from "@/components/OverlayPresence";
@@ -46,6 +47,8 @@ import type {
   AdminOverviewPayload,
   AdminRangeKey,
 } from "@/lib/admin-data";
+
+const defaults = { status: "all", method: "all", search: "", deposit: "all" };
 
 function openDrawer(dialog: HTMLDialogElement | null) {
   if (!dialog) return;
@@ -107,16 +110,31 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [bannerSuccess, setBannerSuccess] = useState<string | null>(null);
 
-  const [depositFilter, setDepositFilter] = useState("all");
+
   const [exporting, setExporting] = useState(false);
   const [confirmation, setConfirmation] = useState<{
     action: "Suspend" | "Pause" | "Remove"; id: string; title: string;
   } | null>(null);
 
-  // Ledger filters (shared across Bookings & Payments)
-  const [ledgerSearch, setLedgerSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [paymentFilter, setPaymentFilter] = useState("all");
+  const [bookingFilters, setBookingFilters] = useState(defaults);
+  const [paymentFilters, setPaymentFilters] = useState(defaults);
+  const payments = activeTab === "payments";
+  const filters = payments ? paymentFilters : bookingFilters;
+  const setFilters = payments ? setPaymentFilters : setBookingFilters;
+  const { status: statusFilter, method: paymentFilter, search: ledgerSearch, deposit: depositFilter } = filters;
+  const scoped = data.range !== "all" || Object.keys(defaults).some(key =>
+    bookingFilters[key as keyof typeof defaults] !== defaults[key as keyof typeof defaults]);
+
+  function navigate(tab: AdminTab) {
+    if (tab === "bookings") setBookingFilters(prev => ({ ...prev, status: "all" }));
+    if (tab === "payments") setPaymentFilters(prev => ({ ...prev, status: "all" }));
+    setActiveTab(tab);
+  }
+
+  function resetFilters() {
+    setFilters(defaults);
+    if (range !== "all") void handleRangeChange("all");
+  }
 
   // Users & Listings filters
   const [userSearch, setUserSearch] = useState("");
@@ -163,9 +181,6 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
     router.refresh();
   }
 
-  const filters = useMemo(() => ({
-    search: ledgerSearch, status: statusFilter, method: paymentFilter, deposit: depositFilter,
-  }), [ledgerSearch, statusFilter, paymentFilter, depositFilter]);
   const filteredBookings = useMemo(() => filterLedger(data.bookings, filters), [data.bookings, filters]);
   const filteredUsers = useMemo(() => filterUsers(data.users, userSearch), [data.users, userSearch]);
   const filteredListings = useMemo(() => filterListings(data.listings, listingSearch), [data.listings, listingSearch]);
@@ -306,10 +321,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
   ];
 
   function viewBookings(status: string) {
-    setStatusFilter(status);
-    setPaymentFilter("all");
-    setDepositFilter("all");
-    setLedgerSearch("");
+    setBookingFilters({ ...defaults, status });
     setActiveTab("bookings");
     if (range !== "all") void handleRangeChange("all");
   }
@@ -341,7 +353,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                 <button
                   key={item.key}
                   type="button"
-                  onClick={() => setActiveTab(item.key)}
+                  onClick={() => navigate(item.key)}
                   className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
                     active
                       ? "bg-emerald-600 text-white shadow-sm"
@@ -410,7 +422,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                       key={item.key}
                       type="button"
                       onClick={() => {
-                        setActiveTab(item.key);
+                        navigate(item.key);
                         setMobileNavOpen(false);
                       }}
                       className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-semibold ${
@@ -708,7 +720,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
             <div className="space-y-4">
               {activeTab === "payments" && <PaymentSummary rows={filteredBookings} />}
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3 [&_select]:max-w-full">
                   <div className="relative">
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <input
@@ -717,9 +729,9 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                       type="search"
                       autoComplete="off"
                       value={ledgerSearch}
-                      onChange={(e) => setLedgerSearch(e.target.value)}
+                      onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                       placeholder="Item, student, roll # or reference"
-                      className="w-64 rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
+                      className="w-full max-w-full rounded-xl sm:w-64 border border-slate-300 py-2 pl-9 pr-3 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
                     />
                   </div>
 
@@ -728,7 +740,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                     name="statusFilter"
                     autoComplete="off"
                     value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
+                    onChange={(e) => setFilters({ ...filters, status: e.target.value })}
                     className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800"
                   >
                     <option value="all">All Statuses</option>
@@ -746,7 +758,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                     name="paymentFilter"
                     autoComplete="off"
                     value={paymentFilter}
-                    onChange={(e) => setPaymentFilter(e.target.value)}
+                    onChange={(e) => setFilters({ ...filters, method: e.target.value })}
                     className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800"
                   >
                     <option value="all">All Payment Methods</option>
@@ -761,7 +773,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                   </select>
                   {(activeTab === "payments" || depositFilter !== "all") && (
                     <select aria-label="Deposit Status" value={depositFilter}
-                      onChange={e => setDepositFilter(e.target.value)}
+                      onChange={e => setFilters({ ...filters, deposit: e.target.value })}
                       className="rounded-xl border bg-white px-3 py-2 text-xs font-medium">
                       <option value="all">All deposit statuses</option>
                       {["Unpaid", "Due at Handover", "Held", "Released", "Disputed", "Deducted"].map(label => (
@@ -782,7 +794,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                 </button>
               </div>
 
-              <BookingLedger rows={filteredBookings} payments={activeTab === "payments"}
+              <BookingLedger reset={resetFilters} rows={filteredBookings} payments={activeTab === "payments"}
                 inspect={booking => { setDisputeResolutionNote(""); setSelectedBooking(booking); }} />
             </div>
           )}
@@ -1107,6 +1119,12 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                 <section key={report.name} className="flex flex-col gap-3 rounded-2xl border bg-white p-5 shadow-sm">
                   <h2 className="font-bold">{report.title}</h2>
                   <p className="flex-1 break-words text-sm leading-relaxed text-slate-600">{report.description}</p>
+                  {report.name === "bookings" && scoped && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 text-xs text-amber-900">
+                      <strong>Filters active</strong>
+                      <button type="button" onClick={resetFilters} className="min-h-11 font-bold underline">Reset filters</button>
+                    </div>
+                  )}
                   {report.name === "monthly" && (
                     <p className="text-xs font-semibold text-amber-800">Simulated ledger — no real money transfers</p>
                   )}
@@ -1159,7 +1177,8 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                 </button>
               </div>
 
-              <div className="mt-5 space-y-5 text-xs">
+              <div className="mt-5 space-y-5 text-xs [overflow-wrap:anywhere]">
+                <HandoverChatLog key={selectedBooking.id} id={selectedBooking.id} />
                 <div className="flex flex-wrap gap-2">
                   <span
                     className={`rounded-full border px-2.5 py-0.5 font-semibold capitalize ${

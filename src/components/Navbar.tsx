@@ -48,18 +48,19 @@ export function Navbar({ user }: { user: NavbarUser | null }) {
   const ghost = base + " text-slate-700 hover:bg-slate-100";
   const admin = user?.role === "admin";
 
+  const navLink = ghost + " aria-[current=page]:bg-emerald-50 aria-[current=page]:text-emerald-800";
   const links = (
     <>
       <Link href="/explore" aria-current={pathname === "/explore" ? "page" : undefined}
-        className={ghost + " aria-[current=page]:bg-emerald-50 aria-[current=page]:text-emerald-800"}>
+        className={navLink}>
         <Compass size={16} /> Explore
       </Link>
       {user && (
-        <Link href={admin ? "/admin" : "/dashboard"} className={ghost}>
+        <Link href={admin ? "/admin" : "/dashboard"} aria-current={pathname === "/dashboard" ? "page" : undefined} className={navLink}>
           <LayoutDashboard size={16} /> {admin ? "Admin Console" : "Dashboard"}
         </Link>
       )}
-      <Link href="/policy" className={ghost}>Policies</Link>
+      <Link href="/policy" aria-current={pathname === "/policy" ? "page" : undefined} className={navLink}>Policies</Link>
       {!admin && (
         <Link href="/list-item" className={user ? primary : base + " border border-emerald-700 text-emerald-800 hover:bg-emerald-50"}>
           <Plus size={16} /> List an Item

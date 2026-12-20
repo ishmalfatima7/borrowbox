@@ -1,6 +1,6 @@
 import { maskPublicName } from "./privacy";
 import { db } from "@/db";
-import { bookings, items, reviews, user } from "@/db/schema";
+import { bookingMessages, bookings, items, reviews, user } from "@/db/schema";
 import type { CatalogFilters } from "./catalog";
 import { getKarachiToday } from "./date";
 import { and, asc, desc, eq, gte, ilike, inArray, lte, notExists, or, sql } from "drizzle-orm";
@@ -66,7 +66,7 @@ export async function searchItems(
 ): Promise<ItemCardData[]> {
   const conditions = [eq(items.isAvailable, true)];
 
-  if (filters.maxDailyPrice) {
+  if (Number(filters.maxDailyPrice) > 0) {
     conditions.push(lte(items.dailyPricePkr, Number(filters.maxDailyPrice)));
   }
 
@@ -241,7 +241,7 @@ export async function getItemDetail(id: string) {
 }
 
 export async function getDashboardData(userId: string) {
-  const [myListings, incomingRows, rentalRows, userReviews, ratingsMap] =
+  const [myListings, incomingRows, rentalRows, userReviews, ratingsMap, counts] =
     await Promise.all([
       db
         .select()
@@ -253,6 +253,8 @@ export async function getDashboardData(userId: string) {
           booking: bookings,
           itemTitle: items.title,
           peerEmail: user.email,
+          peerImage: user.image,
+          peerVerified: user.isVerifiedStudent,
           renterName: user.name,
           renterRollNumber: user.rollNumber,
           renterDepartment: user.department,
@@ -267,6 +269,8 @@ export async function getDashboardData(userId: string) {
           booking: bookings,
           itemTitle: items.title,
           peerEmail: user.email,
+          peerImage: user.image,
+          peerVerified: user.isVerifiedStudent,
           ownerName: user.name,
           ownerRollNumber: user.rollNumber,
           ownerDepartment: user.department,
@@ -285,14 +289,28 @@ export async function getDashboardData(userId: string) {
         .from(reviews)
         .where(eq(reviews.reviewerId, userId)),
       getUserRatingsMap([userId]),
+      db.select({
+        id: bookingMessages.bookingId,
+        messageCount: sql<number>`count(*)::int`,
+        unreadMessageCount: sql<number>`(count(*) filter (where ${bookingMessages.readAt} is null
+          and ${bookingMessages.senderId} <> ${userId}))::int`,
+      }).from(bookingMessages)
+        .innerJoin(bookings, eq(bookings.id, bookingMessages.bookingId))
+        .innerJoin(items, eq(items.id, bookings.itemId))
+        .where(or(eq(items.ownerId, userId), eq(bookings.renterId, userId)))
+        .groupBy(bookingMessages.bookingId),
     ]);
 
+  const messageCounts = new Map(counts.map(row => [row.id, row]));
   const ratingsGiven = new Map(userReviews.map(r => [r.bookingId, r.rating]));
 
   // Project each card explicitly before crossing the Server Component boundary.
   function card(booking: typeof bookings.$inferSelect, name: string, rollNumber: string, email: string) {
     const reveal = ["approved", "active", "returned", "disputed"].includes(booking.status);
     return {
+      messageCount: messageCounts.get(booking.id)?.messageCount ?? 0,
+      unreadMessageCount: messageCounts.get(booking.id)?.unreadMessageCount ?? 0,
+      chatName: maskPublicName(name),
       id: booking.id, itemId: booking.itemId,
       startDate: booking.startDate, endDate: booking.endDate, daysCount: booking.daysCount,
       subtotalPkr: booking.subtotalPkr, depositPkr: booking.depositPkr,
@@ -312,6 +330,8 @@ export async function getDashboardData(userId: string) {
   const incomingBookings = incomingRows.map(r => ({
     ...card(r.booking, r.renterName, r.renterRollNumber, r.peerEmail),
     itemTitle: r.itemTitle,
+    peerImage: r.peerImage,
+    peerVerified: r.peerVerified,
     renterDepartment: r.renterDepartment,
     commissionPkr: r.booking.commissionPkr,
     ownerPayoutPkr: r.booking.ownerPayoutPkr,
@@ -320,6 +340,8 @@ export async function getDashboardData(userId: string) {
   const myRentals = rentalRows.map(r => ({
     ...card(r.booking, r.ownerName, r.ownerRollNumber, r.peerEmail),
     itemTitle: r.itemTitle,
+    peerImage: r.peerImage,
+    peerVerified: r.peerVerified,
     ownerDepartment: r.ownerDepartment,
     pickupPin: r.booking.status === "approved" ? r.booking.pickupPin : null,
   }));

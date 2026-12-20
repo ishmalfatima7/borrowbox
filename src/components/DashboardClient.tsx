@@ -4,10 +4,11 @@ import { OverlayPresence } from "./OverlayPresence";
 import { Avatar } from "./Avatar";
 import { ProfileEditor } from "./ProfileEditor";
 import { ConfirmAction } from "./ConfirmAction";
+import { BookingChatDrawer } from "./BookingChatDrawer";
 import { Contact, BookingProgress, RentalActions } from "./BookingProgress";
 import { blocksRemoval, bookingRef, depositLabel, formatDay } from "@/lib/booking";
 import Image from "next/image";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -26,7 +27,6 @@ import {
   MapPin,
   Calendar,
   Loader2,
-  Plus,
 } from "lucide-react";
 import { formatPkr } from "@/lib/pricing";
 import { VerifiedBadge } from "./VerifiedBadge";
@@ -95,6 +95,14 @@ export function DashboardClient({
   const [deleteTarget, setDeleteTarget] = useState<ItemRecord | null>(null);
   const lockedItems = new Set(incomingBookings.filter(blocksRemoval).map(row => row.itemId));
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pinError, setPinError] = useState<string | null>(null);
+  const tabVersion = useRef(0);
+  function switchTab(tab: typeof activeTab) {
+    tabVersion.current++;
+    setPinError(null);
+    setBannerError(null);
+    setActiveTab(tab);
+  }
   const [bannerError, setBannerError] = useState<string | null>(null);
 
   // Return modal state
@@ -123,6 +131,8 @@ export function DashboardClient({
     payload: Record<string, unknown>
   ) {
     setBannerError(null);
+    setPinError(null);
+    const version = tabVersion.current;
     setBusyId(bookingId);
     try {
       const res = await fetch(`/api/bookings/${bookingId}`, {
@@ -132,13 +142,16 @@ export function DashboardClient({
       });
       const data = await res.json();
       if (!res.ok) {
-        setBannerError(data.error ?? "Action failed.");
+        if (version !== tabVersion.current) return false;
+        if (payload.action === "handover" && data.error === "Incorrect Meetup PIN.") {
+          setPinError(bookingId);
+        } else setBannerError(data.error ?? "Action failed.");
         return false;
       }
       router.refresh();
       return true;
     } catch {
-      setBannerError("Network error updating booking.");
+      if (version === tabVersion.current) setBannerError("Network error updating booking.");
       return false;
     } finally {
       setBusyId(null);
@@ -296,10 +309,6 @@ export function DashboardClient({
         <div className="flex flex-wrap items-center gap-2">
           <ProfileEditor profile={{ name: userName, department: userDepartment, degreeProgram: userProgram,
             rollNumber: userRollNumber, image: userImage }} />
-          <Link href="/list-item"
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-emerald-700 px-4 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">
-            <Plus className="h-4 w-4" /> List an Item
-          </Link>
         </div>
       </div>
 
@@ -393,7 +402,7 @@ export function DashboardClient({
           <button
             type="button"
             aria-pressed={activeTab === "incoming"}
-            onClick={() => setActiveTab("incoming")}
+            onClick={() => switchTab("incoming")}
             className={`border-b-2 px-1 py-3 text-sm font-semibold transition ${
               activeTab === "incoming"
                 ? "border-emerald-700 text-emerald-800"
@@ -405,7 +414,7 @@ export function DashboardClient({
           <button
             type="button"
             aria-pressed={activeTab === "rentals"}
-            onClick={() => setActiveTab("rentals")}
+            onClick={() => switchTab("rentals")}
             className={`border-b-2 px-1 py-3 text-sm font-semibold transition ${
               activeTab === "rentals"
                 ? "border-emerald-700 text-emerald-800"
@@ -417,7 +426,7 @@ export function DashboardClient({
           <button
             type="button"
             aria-pressed={activeTab === "listings"}
-            onClick={() => setActiveTab("listings")}
+            onClick={() => switchTab("listings")}
             className={`border-b-2 px-1 py-3 text-sm font-semibold transition ${
               activeTab === "listings"
                 ? "border-emerald-700 text-emerald-800"
@@ -444,7 +453,7 @@ export function DashboardClient({
                 key={b.id}
                 className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:flex-row lg:items-center"
               >
-                <div className="space-y-2.5">
+                <div className="min-w-0 space-y-2.5 [overflow-wrap:anywhere]">
                   <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize ${
@@ -497,6 +506,7 @@ export function DashboardClient({
                     </span>
                   </div>
 
+                  <BookingChatDrawer booking={b} role="Renter" />
                   <Contact email={b.peerEmail} />
                   {b.paymentStatus === "paid_simulated" && <p className="text-xs text-emerald-800">Rental payment recorded · Demo</p>}
                   {b.returnReportedAt && <p className="text-xs font-semibold text-amber-800">Renter reported a handback. Inspect within 24 hours.</p>}
@@ -522,7 +532,7 @@ export function DashboardClient({
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex min-w-0 max-w-full flex-wrap gap-2">
                     {b.status === "requested" && (
                       <>
                         <button
@@ -555,19 +565,20 @@ export function DashboardClient({
                     )}
 
                     {b.status === "approved" && (
-                      <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
+                      <form className="flex w-full min-w-0 flex-wrap items-start gap-2" onSubmit={event => {
                         event.preventDefault();
                         const pickupPin = new FormData(event.currentTarget).get("pickupPin");
                         handleBookingAction(b.id, { action: "handover", pickupPin });
                       }}>
                         <p className="w-full text-xs text-slate-600">A valid PIN records the simulated rental payment and holds the deposit.</p>
                         <label className="text-xs font-semibold text-slate-700">Meetup PIN
-                          <input name="pickupPin" required pattern="[0-9]{4}" inputMode="numeric"
+                          <input name="pickupPin" aria-invalid={pinError === b.id} onChange={() => setPinError(null)} required pattern="[0-9]{4}" inputMode="numeric"
                             autoComplete="off" maxLength={4} placeholder="••••"
                             className="mt-1 block w-24 rounded-lg border px-2 py-2 text-center font-mono tracking-widest" />
+                          {pinError === b.id && <span role="alert" className="mt-1 block text-rose-700">Incorrect Meetup PIN.</span>}
                         </label>
                         <button type="submit" disabled={busyId === b.id}
-                          className="rounded-xl bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800">
+                          className="min-h-11 w-full rounded-xl bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800 sm:mt-4 sm:w-auto">
                           Confirm Handover &amp; Hold Deposit
                         </button>
                       </form>
@@ -654,7 +665,7 @@ export function DashboardClient({
                 key={r.id}
                 className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:flex-row lg:items-center"
               >
-                <div className="space-y-2.5">
+                <div className="min-w-0 space-y-2.5 [overflow-wrap:anywhere]">
                   {/* Status Timeline Badges */}
                   <div className="flex flex-wrap items-center gap-2">
                     <span
@@ -708,6 +719,7 @@ export function DashboardClient({
                     </span>
                   </div>
 
+                  <BookingChatDrawer booking={r} role="Owner" />
                   <Contact email={r.peerEmail} />
                   <BookingProgress status={r.status} />
                   {r.paymentStatus === "paid_simulated" && <p className="text-xs text-emerald-800">Rental payment recorded · Demo</p>}

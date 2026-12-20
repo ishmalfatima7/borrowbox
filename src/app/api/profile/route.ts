@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { user } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth-server";
-import { degreePrograms, departments } from "@/lib/uvas-catalog";
+import { degreePrograms, departments, matchesFaculty } from "@/lib/uvas-catalog";
 
 const maxBytes = 2 * 1024 * 1024;
 const avatarPattern = /^data:image\/(jpeg|png|webp);base64,([a-zA-Z0-9+/]+={0,2})$/;
@@ -43,6 +43,11 @@ export async function PATCH(request: Request) {
   const result = schema.safeParse(await request.json().catch(() => null));
   if (!result.success) return error(result.error.issues[0].message);
   const fields = result.data;
+  const department = fields.department ?? student.department;
+  const program = fields.degreeProgram === undefined ? student.degreeProgram : fields.degreeProgram;
+  if (!matchesFaculty(department, program)) {
+    return error("Choose a degree program from the same faculty as your department.");
+  }
   if (typeof fields.image === "string") {
     fields.image = await normalizeImage(fields.image).catch(() => null);
     if (!fields.image) return error("Use a valid JPEG, PNG or WebP image up to 2 MB.");

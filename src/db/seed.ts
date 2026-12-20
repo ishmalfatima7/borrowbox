@@ -1,8 +1,8 @@
 import "dotenv/config";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { and, eq, inArray, notInArray, or, like, notExists } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "./index";
-import { account, bookings, items, reviews, session, user, verification } from "./schema";
+import { account, bookings, items, reviews, user, bookingMessages } from "./schema";
 import { bookingRef } from "../lib/booking";
 import { getKarachiToday } from "../lib/date";
 import { addDaysIsoDate, calculateBookingPricing } from "../lib/pricing";
@@ -14,7 +14,7 @@ const profiles = [
   },
   {
     name: "Sara Tariq", email: "sara.student@uvas.edu.pk", role: "student",
-    rollNumber: "2024-BBAE-035", department: "BBA / Business School",
+    rollNumber: "2024-BBAE-035", department: "Economics & Business Management (DEBM)",
     degreeProgram: "BBA (Bachelor of Business Administration)",
   },
   {
@@ -23,22 +23,11 @@ const profiles = [
     degreeProgram: "Doctor of Veterinary Medicine (DVM)",
   },
 ];
-const legacyEmails = ["sara.owner@uvas.edu.pk", "ali.renter@uvas.edu.pk"];
 const passwordFor = (role: string) =>
   role === "admin" ? "Admin123" : "Student123";
 
 async function main() {
   const emails = profiles.map(p => p.email);
-  // Restrict cleanup to identifiable unverified test accounts with no marketplace history.
-  const testAccount = and(
-    eq(user.role, "student"), eq(user.isVerifiedStudent, false), eq(user.emailVerified, false),
-    notInArray(user.email, emails),
-    or(eq(user.email, "arhamemailno2@uvas.edu.pk"), like(user.email, "test-%@uvas.edu.pk"),
-      like(user.email, "qa-%@uvas.edu.pk")),
-    notExists(db.select({ id: items.id }).from(items).where(eq(items.ownerId, user.id))),
-    notExists(db.select({ id: bookings.id }).from(bookings).where(eq(bookings.renterId, user.id)))
-  );
-  const tests = await db.select({ id: user.id, email: user.email }).from(user).where(testAccount);
   const existing = await db.select({ id: user.id, email: user.email })
     .from(user).where(inArray(user.email, emails));
   const users = profiles.map(profile => ({
@@ -47,8 +36,10 @@ async function main() {
     id: existing.find(u => u.email === profile.email)?.id ?? crypto.randomUUID(),
     isVerifiedStudent: true, emailVerified: true, isSuspended: false,
   }));
-  const ids = users.map(u => u.id);
-  const credentials = await Promise.all(users.map(async u => ({
+  const existingCredentials = await db.select({ userId: account.userId }).from(account)
+    .where(and(inArray(account.userId, users.map(u => u.id)), eq(account.providerId, "credential")));
+  const missing = users.filter(u => !existingCredentials.some(c => c.userId === u.id));
+  const credentials = await Promise.all(missing.map(async u => ({
     id: "credential-" + u.id, userId: u.id, accountId: u.id,
     providerId: "credential", password: await hashPassword(passwordFor(u.role)),
   })));
@@ -85,27 +76,13 @@ async function main() {
     };
   }
 
-  // Neon HTTP batches commit all cleanup and replacements together. Retain user
-  // and listing IDs so unrelated bookings and admin audit history stay intact.
+  // Retain existing credentials, sessions, reviews and chat threads across runs.
+  const saveUser = (u: typeof users[number]) => db.insert(user).values(u).onConflictDoUpdate({
+      target: user.email, set: { degreeProgram: u.degreeProgram, department: u.department },
+    });
   await db.batch([
-    db.delete(reviews).where(inArray(reviews.id, ["seed-review-1", "seed-review-2"])),
-    db.delete(bookings).where(inArray(bookings.id, [
-      "seed-booking-1", "seed-booking-2", "seed-booking-3",
-      "booking-uvas-001", "booking-uvas-002",
-    ])),
-    db.delete(items).where(inArray(items.id, Array.from({ length: 12 }, (_, i) => "seed-item-" + (i + 1)))),
-    db.delete(user).where(inArray(user.email, legacyEmails)),
-    db.delete(user).where(and(testAccount, inArray(user.id, tests.map(t => t.id)))),
-    db.delete(verification).where(inArray(verification.identifier, [
-      ...[...legacyEmails, ...emails, ...tests.map(t => t.email)].map(email => "uvas-otp:" + email),
-      ...[...ids, ...tests.map(t => t.id)].flatMap(id => ["attempts:otp:" + id, "attempts:reset:" + id]),
-      ...[...emails, ...tests.map(t => t.email)].map(email => "pwd-reset:" + email),
-      "attempts:handover:booking-uvas-001", "attempts:handover:booking-uvas-002",
-    ])),
-    ...users.map(u => db.insert(user).values(u).onConflictDoUpdate({ target: user.email, set: u })),
-    db.delete(session).where(inArray(session.userId, ids)),
-    db.delete(account).where(and(inArray(account.userId, ids), eq(account.providerId, "credential"))),
-    db.insert(account).values(credentials),
+    saveUser(users[0]), ...users.slice(1).map(saveUser),
+    ...credentials.map(c => db.insert(account).values(c).onConflictDoNothing()),
     db.insert(items).values(camera).onConflictDoUpdate({ target: items.id, set: camera }),
     db.insert(items).values(projector).onConflictDoUpdate({ target: items.id, set: projector }),
     db.insert(bookings).values([
@@ -120,7 +97,11 @@ async function main() {
         paymentMethod: "Cash on Campus Handover", paymentStatus: "pending_handover",
         depositStatus: "unpaid", pickupPin: "4829", createdAt: at(-1, 12),
       },
-    ]),
+    ]).onConflictDoUpdate({
+      target: bookings.id,
+      set: { startDate: day(1), endDate: day(2) },
+      setWhere: and(eq(bookings.id, "booking-uvas-002"), eq(bookings.status, "approved")),
+    }),
     db.insert(reviews).values([
       {
         id: "review-uvas-001", bookingId: "booking-uvas-001",
@@ -134,7 +115,17 @@ async function main() {
         comment: "Returned the kit on time at the library with every accessory packed.",
         tags: ["Punctual return", "Great communication"],
       },
-    ]),
+    ]).onConflictDoNothing(),
+    db.execute(sql`
+      INSERT INTO booking_messages (id, booking_id, sender_id, body, created_at, read_at)
+      SELECT m.id, 'booking-uvas-002', m.sender, m.body, m.sent, m.seen
+      FROM (VALUES
+        ('demo-chat-001', ${sara.id}::text, 'Can we meet at the UVAS Business School Block at noon?', now() - interval '12 minutes', now() - interval '10 minutes'),
+        ('demo-chat-002', ${ali.id}::text, 'Yes, by the entrance. I’ll bring the HDMI cable too.', now() - interval '9 minutes', NULL)
+      ) AS m(id, sender, body, sent, seen)
+      WHERE NOT EXISTS (SELECT 1 FROM booking_messages WHERE booking_id = 'booking-uvas-002')
+      ON CONFLICT DO NOTHING
+    `),
   ]);
 
   const listings = await db.select({ id: items.id }).from(items);
@@ -165,6 +156,9 @@ async function main() {
     throw new Error("Unexpected handover records");
   }
   console.log("3 users, 2 listings, 2 bookings, 2 reviews.", references.join(", "));
+  const thread = await db.select({ id: bookingMessages.id }).from(bookingMessages)
+    .where(eq(bookingMessages.bookingId, "booking-uvas-002"));
+  console.log("Handover messages:", thread.length);
   console.log("Projector pickup:", day(1), "PKT");
 }
 

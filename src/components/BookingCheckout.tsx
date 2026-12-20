@@ -302,7 +302,7 @@ export function BookingCheckout({
           <p className="text-xs text-slate-600">
             Manage booking requests in your dashboard.
           </p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2 [&_a]:min-h-11 [&_a]:min-w-24">
             <Link
               href={`/items/${itemId}/edit`}
               className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-center text-xs font-semibold text-slate-800 hover:bg-slate-100"

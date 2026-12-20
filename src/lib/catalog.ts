@@ -20,7 +20,7 @@ export function catalogFilters(params: Record<string, string | string[] | undefi
     sort: z.enum(["price_asc", "price_desc"]).safeParse(value("sort")).data ?? "",
     availableFrom,
     availableTo: availableTo >= availableFrom ? availableTo : "",
-    maxDailyPrice: /^\d{1,9}$/.test(maxPrice) ? maxPrice : "",
+    maxDailyPrice: /^\d{1,9}$/.test(maxPrice) && Number(maxPrice) > 0 ? maxPrice : "",
   };
 }
 

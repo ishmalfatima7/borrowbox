@@ -5,6 +5,7 @@ import {
   boolean,
   integer,
   jsonb,
+  index,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
@@ -120,6 +121,15 @@ export const bookings = pgTable("bookings", {
   paymentReceiptUrl: text("payment_receipt_url"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
+
+export const bookingMessages = pgTable("booking_messages", {
+  id: text("id").primaryKey(),
+  bookingId: text("booking_id").notNull().references(() => bookings.id, { onDelete: "cascade" }),
+  senderId: text("sender_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  body: text("body").notNull(),
+  readAt: timestamp("read_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, table => [index("booking_messages_thread_idx").on(table.bookingId, table.createdAt)]);
 
 export const reviews = pgTable(
   "reviews",

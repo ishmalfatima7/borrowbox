@@ -35,11 +35,18 @@ function Person({ name, roll }: { name: string; roll: string }) {
   );
 }
 
-export function BookingLedger({ rows, payments, inspect }: {
+export function BookingLedger({ rows, payments, inspect, reset }: {
+  reset: () => void;
   rows: AdminBookingRow[];
   payments: boolean;
   inspect: (booking: AdminBookingRow) => void;
 }) {
+  if (!rows.length) return (
+    <div className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border bg-white p-4 text-sm text-slate-600">
+      No bookings match these filters.
+      <button type="button" onClick={reset} className="min-h-11 font-semibold text-emerald-800 underline">Reset filters</button>
+    </div>
+  );
   const columns = payments ? paymentColumns : bookingColumns;
   return (
     <div className="w-full overflow-x-auto rounded-2xl border bg-white shadow-sm">
@@ -52,7 +59,6 @@ export function BookingLedger({ rows, payments, inspect }: {
           ))}</tr>
         </thead>
         <tbody className="divide-y divide-slate-100 text-slate-800 [&_td]:px-2 2xl:[&_td]:px-3 [&_td]:py-4">
-          {!rows.length && <tr><td colSpan={columns.length} className="text-center">No bookings match these filters.</td></tr>}
           {rows.map(b => (
             <tr key={b.id} className="hover:bg-slate-50">
               <td className="whitespace-nowrap font-mono font-semibold">{bookingRef(b.id)}</td>

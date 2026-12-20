@@ -30,7 +30,8 @@ function chipLabel(key: keyof CatalogFilters, value: string) {
   }
 }
 
-export function ExploreFilters({ filters, today, resultCount }: {
+export function ExploreFilters({ filters, today, resultCount, children }: {
+  children: React.ReactNode;
   filters: CatalogFilters;
   today: string;
   resultCount: number;
@@ -47,6 +48,7 @@ export function ExploreFilters({ filters, today, resultCount }: {
   }
 
   return (
+    <>
     <div className="space-y-3">
       <form aria-label="Filter catalog" onSubmit={event => {
         event.preventDefault();
@@ -119,7 +121,7 @@ export function ExploreFilters({ filters, today, resultCount }: {
               className={field} onChange={e => setDraft({ ...draft, availableTo: e.target.value })} />
           </label>
           <label className="col-span-2 min-w-0 md:col-span-1">Max Daily Price (PKR)
-            <input name="maxDailyPrice" type="number" min={0} step={1} max={999999999}
+            <input name="maxDailyPrice" type="number" min="100" step="100" max={999999999}
               inputMode="numeric" placeholder="Any price" className={field} value={draft.maxDailyPrice}
               onChange={e => setDraft({ ...draft, maxDailyPrice: e.target.value })} />
           </label>
@@ -129,7 +131,7 @@ export function ExploreFilters({ filters, today, resultCount }: {
 
       <div className="flex flex-wrap items-center gap-2">
         <p aria-live="polite" className="mr-2 text-sm font-bold text-slate-800">
-          {pending ? "Updating…" : `${resultCount} ${resultCount === 1 ? "item" : "items"}`}
+          {`${resultCount} ${resultCount === 1 ? "item" : "items"}`}
         </p>
         {active.map(key => {
           const label = chipLabel(key, filters[key]);
@@ -148,5 +150,9 @@ export function ExploreFilters({ filters, today, resultCount }: {
         )}
       </div>
     </div>
+    <div aria-busy={pending} className={pending ? "opacity-60 transition-opacity" : "transition-opacity"}>
+      {children}
+    </div>
+    </>
   );
 }
