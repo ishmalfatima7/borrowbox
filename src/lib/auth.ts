@@ -15,6 +15,7 @@ export const auth = betterAuth({
   secret: process.env.BETTER_AUTH_SECRET,
   baseURL: process.env.BETTER_AUTH_URL || "http://localhost:3000",
   trustedOrigins,
+  disabledPaths: ["/update-user"],
   database: drizzleAdapter(db, {
     provider: "pg",
     schema,
@@ -25,16 +26,8 @@ export const auth = betterAuth({
   },
   user: {
     additionalFields: {
-      rollNumber: {
-        type: "string",
-        required: true,
-        input: true,
-      },
-      department: {
-        type: "string",
-        required: true,
-        input: true,
-      },
+      rollNumber: { type: "string", required: false, input: false, defaultValue: "" },
+      department: { type: "string", required: false, input: false, defaultValue: "" },
       isVerifiedStudent: {
         type: "boolean",
         required: false,
@@ -65,10 +58,17 @@ export const auth = betterAuth({
               message: UVAS_EMAIL_ERROR,
             });
           }
+          if (user.name.trim().length < 2 || user.name.trim().length > 80) {
+            throw new APIError("BAD_REQUEST", { message: "Enter a name of 2–80 characters." });
+          }
           return {
             data: {
               ...user,
               email: normalizedEmail,
+              name: user.name.trim().replace(/\s+/g, " "),
+              image: null,
+              department: "",
+              rollNumber: "",
               role: "student",
               isSuspended: false,
             },

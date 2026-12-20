@@ -5,15 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ShieldCheck, Loader2, AlertCircle } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
-import { UVAS_DEPARTMENTS } from "@/lib/constants";
 import { signUpSchema } from "@/lib/validations";
 
 export default function SignUpPage() {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [rollNumber, setRollNumber] = useState("");
-  const [department, setDepartment] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -28,8 +25,6 @@ export default function SignUpPage() {
     const parsed = signUpSchema.safeParse({
       name,
       email,
-      rollNumber,
-      department,
       password,
     });
 
@@ -49,11 +44,6 @@ export default function SignUpPage() {
         email: parsed.data.email.toLowerCase(),
         password: parsed.data.password,
         name: parsed.data.name,
-        rollNumber: parsed.data.rollNumber,
-        department: parsed.data.department,
-      } as Parameters<typeof authClient.signUp.email>[0] & {
-        rollNumber: string;
-        department: string;
       });
 
       if (signUpRes.error) {
@@ -64,8 +54,7 @@ export default function SignUpPage() {
         return;
       }
 
-      const sent = await fetch("/api/auth/otp/send", { method: "POST" }).catch(() => null);
-      router.replace(sent?.ok ? "/verify-email" : "/verify-email?delivery=failed");
+      router.replace("/verify-email");
       router.refresh();
     } catch {
       setError("Network error during registration.");
@@ -146,58 +135,9 @@ export default function SignUpPage() {
             )}
           </div>
 
-          <div className="grid gap-3">
-            <div>
-              <label
-                htmlFor="signup-roll-number"
-                className="mb-1.5 block text-xs font-semibold text-slate-700"
-              >
-                Roll Number
-              </label>
-              <input
-                id="signup-roll-number"
-                name="rollNumber"
-                type="text"
-                autoComplete="off"
-                required
-                value={rollNumber}
-                onChange={(e) => setRollNumber(e.target.value)}
-                placeholder="2024-XXXX-000"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
-              />
-              <p className="mt-1 text-xs text-slate-500">e.g. 2024-BBAE-035</p>
-              {fieldErrors.rollNumber && (
-                <p className="mt-1 text-xs text-rose-600">
-                  {fieldErrors.rollNumber[0]}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label
-                htmlFor="signup-department"
-                className="mb-1.5 block text-xs font-semibold text-slate-700"
-              >
-                Department
-              </label>
-              <select
-                id="signup-department"
-                name="department"
-                required
-                autoComplete="off"
-                value={department}
-                onChange={(e) => setDepartment(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
-              >
-                <option value="" disabled>Select your UVAS department</option>
-                {UVAS_DEPARTMENTS.map((dept) => (
-                  <option key={dept} value={dept}>
-                    {dept}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+          <p className="text-xs leading-relaxed text-slate-500">
+            After email verification, you can add your program, roll number and photo in your profile.
+          </p>
 
           <div>
             <label

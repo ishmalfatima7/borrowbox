@@ -26,7 +26,7 @@ export default async function RootLayout({
   return (
     <html lang="en" className={plusJakarta.variable}>
       <body className="flex min-h-screen flex-col bg-slate-50 font-sans text-slate-900 antialiased">
-        <SiteChrome user={user && { name: maskPublicName(user.name), role: user.role, department: user.department }}>{children}</SiteChrome>
+        <SiteChrome user={user && { name: maskPublicName(user.name), image: user.image, role: user.role, department: user.department }}>{children}</SiteChrome>
       </body>
     </html>
   );

@@ -1,10 +1,12 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { user, verification } from "@/db/schema";
+import { isSmtpConfigured, localDemo } from "@/lib/mailer";
 import { allowCodeAttempt } from "@/lib/code-attempts";
 import { otpDigest, otpIdentifier, otpStudent } from "@/lib/otp";
 
 export async function POST(request: Request) {
+  if (!isSmtpConfigured() && !localDemo(request)) return Response.json({ error: "Verification unavailable." }, { status: 503 });
   const student = await otpStudent();
   if (!student) return Response.json({ error: "Sign in with a UVAS student account." }, { status: 403 });
   const body = await request.json().catch(() => null);

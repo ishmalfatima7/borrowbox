@@ -1,3 +1,4 @@
+import { Avatar } from "./Avatar";
 import Image from "next/image";
 import Link from "next/link";
 import { BadgeCheck, MapPin, Star } from "lucide-react";
@@ -14,6 +15,7 @@ export interface ItemCardData {
   imageUrls: string[];
   isAvailable: boolean;
   ownerName: string;
+  ownerImage: string | null;
   ownerDepartment: string;
   ownerVerified: boolean;
   ownerRating: number | null;
@@ -75,6 +77,7 @@ export function ItemCard({ item }: { item: ItemCardData }) {
           <MapPin size={15} className="shrink-0 text-emerald-700" /> {item.campusPickupPoint}
         </p>
         <div className="mt-4 flex items-center gap-1.5 border-t border-slate-100 pt-3 text-sm font-semibold text-slate-800">
+          <Avatar name={item.ownerName} image={item.ownerImage} size={26} />
           <span className="truncate" title={item.ownerDepartment}>{item.ownerName}</span>
           {item.ownerVerified && <span title="Verified UVAS Student"><BadgeCheck aria-label="Verified UVAS Student" className="h-4 w-4 shrink-0 fill-emerald-700 text-white" /></span>}
           <span className="mx-0.5 text-slate-400">·</span>

@@ -5,7 +5,6 @@ import {
   ITEM_CONDITIONS,
   PAYMENT_METHODS,
   REVIEW_TAGS,
-  UVAS_DEPARTMENTS,
   UVAS_EMAIL_DOMAIN,
   UVAS_EMAIL_ERROR,
 } from "./constants";
@@ -16,6 +15,7 @@ export const isUvasEmail = (email: string): boolean =>
 export const uvasEmailSchema = z
   .string()
   .trim()
+  .max(254)
   .email("Please enter a valid email address.")
   .refine(isUvasEmail, { message: UVAS_EMAIL_ERROR });
 
@@ -26,14 +26,6 @@ export const signUpSchema = z.object({
     .min(2, "Full name must be at least 2 characters.")
     .max(80, "Full name is too long."),
   email: uvasEmailSchema,
-  rollNumber: z
-    .string()
-    .trim()
-    .min(4, "Enter your UVAS roll number (e.g. 2024-BBAE-035).")
-    .max(32, "Roll number is too long."),
-  department: z.enum(UVAS_DEPARTMENTS, {
-    errorMap: () => ({ message: "Please select your UVAS department." }),
-  }),
   password: z
     .string()
     .min(8, "Password must be at least 8 characters.")

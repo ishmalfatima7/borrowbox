@@ -13,6 +13,7 @@ import {
 import { getItemDetail } from "@/lib/queries";
 import { getCurrentUser } from "@/lib/auth-server";
 import { formatPkr } from "@/lib/pricing";
+import { Avatar } from "@/components/Avatar";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { ItemGallery } from "@/components/ItemGallery";
 import { BookingCheckout } from "@/components/BookingCheckout";
@@ -127,6 +128,7 @@ export default async function ItemDetailPage({ params }: ItemPageProps) {
             <div className="mt-3 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
+                  <Avatar name={item.ownerName} image={item.ownerImage} size={40} />
                   <span className="text-lg font-bold text-slate-900">
                     {item.ownerName}
                   </span>
@@ -170,12 +172,11 @@ export default async function ItemDetailPage({ params }: ItemPageProps) {
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
+                        <Avatar name={rev.reviewerName} image={rev.reviewerImage} size={30} />
                         <span className="text-sm font-bold text-slate-900">
                           {rev.reviewerName}
                         </span>
-                        <span className="text-xs text-slate-500">
-                          · {rev.reviewerDepartment}
-                        </span>
+                        {rev.reviewerDepartment && <span className="text-xs text-slate-500">· {rev.reviewerDepartment}</span>}
                       </div>
                       <span className="rounded-full bg-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700">
                         {rev.revieweeRole === "owner" ? "As Owner" : "As Renter"}

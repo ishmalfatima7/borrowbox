@@ -1,17 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MailCheck } from "lucide-react";
 
-export function VerificationForm({ email, sent, cooldown, initialError }: {
-  email: string; sent: boolean; cooldown: number; initialError: string;
+export function VerificationForm({ email, sent, cooldown }: {
+  email: string; sent: boolean; cooldown: number;
 }) {
   const router = useRouter();
   const [seconds, setSeconds] = useState(cooldown);
   const [delivered, setDelivered] = useState(sent);
   const [code, setCode] = useState("");
-  const [error, setError] = useState(initialError);
+  const [error, setError] = useState("");
+  const [demoCode, setDemoCode] = useState("");
+  const started = useRef(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -19,6 +21,13 @@ export function VerificationForm({ email, sent, cooldown, initialError }: {
     const timer = setTimeout(() => setSeconds(seconds - 1), 1000);
     return () => clearTimeout(timer);
   }, [seconds]);
+
+  useEffect(() => {
+    if (!sent && !started.current) {
+      started.current = true;
+      void submit("send");
+    }
+  });
 
   async function submit(action: "verify" | "send") {
     setBusy(true);
@@ -37,6 +46,7 @@ export function VerificationForm({ email, sent, cooldown, initialError }: {
         router.replace("/dashboard");
         router.refresh();
       } else {
+        setDemoCode(data.demoCode || "");
         setDelivered(true);
         setSeconds(60);
         setCode("");
@@ -55,10 +65,13 @@ export function VerificationForm({ email, sent, cooldown, initialError }: {
         <MailCheck className="mx-auto h-10 w-10 text-emerald-700" />
         <h1 className="text-2xl font-extrabold">Verify your UVAS email</h1>
         <p aria-live="polite" className="text-sm text-slate-600">
-          {delivered ? "We sent a six-digit code to" : "Request a six-digit code for"}
+          {demoCode ? "Local verification for" : delivered ? "We sent a six-digit code to" : "Request a six-digit code for"}
           <strong className="block break-all text-slate-900">{email}</strong>
-          Each code expires in 10 minutes.
+          Each code expires in 15 minutes.
         </p>
+        {demoCode && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+          Local demo code <strong className="font-mono tracking-widest">{demoCode}</strong>
+        </p>}
         <input aria-label="Six-digit verification code" inputMode="numeric" autoComplete="one-time-code"
           required maxLength={6} pattern="[0-9]{6}" placeholder="------" value={code}
           onChange={e => setCode(e.target.value.replace(/\D/g, ""))}
@@ -70,7 +83,7 @@ export function VerificationForm({ email, sent, cooldown, initialError }: {
         </button>
         <button type="button" disabled={busy || seconds > 0} onClick={() => submit("send")}
           className="text-sm font-semibold text-emerald-800 disabled:text-slate-500">
-          Resend verification code{seconds > 0 && " (" + seconds + "s)"}
+          {delivered ? "Resend verification code" : "Send verification code"}{seconds > 0 && " (" + seconds + "s)"}
         </button>
       </form>
     </div>

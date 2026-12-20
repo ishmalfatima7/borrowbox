@@ -10,6 +10,8 @@ export interface SessionUser {
   email: string;
   rollNumber: string;
   department: string;
+  image: string | null;
+  degreeProgram: string | null;
   isVerifiedStudent: boolean;
   role: "student" | "admin";
   isSuspended: boolean;
@@ -30,6 +32,8 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
         email: userTable.email,
         rollNumber: userTable.rollNumber,
         department: userTable.department,
+        degreeProgram: userTable.degreeProgram,
+        image: userTable.image,
         isVerifiedStudent: userTable.isVerifiedStudent,
         role: userTable.role,
         isSuspended: userTable.isSuspended,
@@ -46,7 +50,9 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
       name: freshUser.name,
       email: freshUser.email,
       rollNumber: freshUser.rollNumber ?? "",
-      department: freshUser.department ?? "BBA / Business School",
+      department: freshUser.department,
+      degreeProgram: freshUser.degreeProgram,
+      image: freshUser.image,
       isVerifiedStudent: Boolean(freshUser.isVerifiedStudent),
       role: freshUser.role,
       isSuspended: Boolean(freshUser.isSuspended),

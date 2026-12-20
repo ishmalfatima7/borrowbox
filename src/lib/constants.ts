@@ -33,16 +33,6 @@ export const CONDITION_HELP: Record<string, string> = {
   Fair: "Works as described with noticeable wear or cosmetic marks.",
 };
 
-export const UVAS_DEPARTMENTS = [
-  "BBA / Business School",
-  "DVM",
-  "Food Science & Human Nutrition",
-  "Biological Sciences",
-  "Other",
-] as const;
-
-export type UvasDepartment = (typeof UVAS_DEPARTMENTS)[number];
-
 export const PAYMENT_METHODS = [
   "Cash on Campus Handover",
   "Easypaisa",

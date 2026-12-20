@@ -15,6 +15,7 @@ export const user = pgTable("user", {
   emailVerified: boolean("email_verified").default(false).notNull(),
   image: text("image"),
   rollNumber: text("roll_number").default("").notNull(),
+  degreeProgram: text("degree_program"),
   department: text("department").default("BBA / Business School").notNull(),
   isVerifiedStudent: boolean("is_verified_student").default(false).notNull(),
   role: text("role").default("student").notNull(),

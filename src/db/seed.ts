@@ -15,10 +15,12 @@ const profiles = [
   {
     name: "Sara Tariq", email: "sara.student@uvas.edu.pk", role: "student",
     rollNumber: "2024-BBAE-035", department: "BBA / Business School",
+    degreeProgram: "BBA (Bachelor of Business Administration)",
   },
   {
     name: "Ali Hassan", email: "ali.peer@uvas.edu.pk", role: "student",
     rollNumber: "2023-DVM-082", department: "DVM",
+    degreeProgram: "Doctor of Veterinary Medicine (DVM)",
   },
 ];
 const legacyEmails = ["sara.owner@uvas.edu.pk", "ali.renter@uvas.edu.pk"];
@@ -41,6 +43,7 @@ async function main() {
     .from(user).where(inArray(user.email, emails));
   const users = profiles.map(profile => ({
     ...profile,
+    degreeProgram: profile.degreeProgram ?? null,
     id: existing.find(u => u.email === profile.email)?.id ?? crypto.randomUUID(),
     isVerifiedStudent: true, emailVerified: true, isSuspended: false,
   }));
@@ -95,7 +98,8 @@ async function main() {
     db.delete(user).where(and(testAccount, inArray(user.id, tests.map(t => t.id)))),
     db.delete(verification).where(inArray(verification.identifier, [
       ...[...legacyEmails, ...emails, ...tests.map(t => t.email)].map(email => "uvas-otp:" + email),
-      ...[...ids, ...tests.map(t => t.id)].map(id => "attempts:otp:" + id),
+      ...[...ids, ...tests.map(t => t.id)].flatMap(id => ["attempts:otp:" + id, "attempts:reset:" + id]),
+      ...[...emails, ...tests.map(t => t.email)].map(email => "pwd-reset:" + email),
       "attempts:handover:booking-uvas-001", "attempts:handover:booking-uvas-002",
     ])),
     ...users.map(u => db.insert(user).values(u).onConflictDoUpdate({ target: user.email, set: u })),

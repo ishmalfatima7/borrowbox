@@ -28,12 +28,6 @@ function LoginFormInner() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  function fillDemo(account: "sara.student" | "ali.peer") {
-    setError(null);
-    setEmail(account + "@uvas.edu.pk");
-    setPassword("Student123");
-  }
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -95,16 +89,11 @@ function LoginFormInner() {
           </p>
         </div>
 
-        <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs font-semibold">
-          <button type="button" onClick={() => fillDemo("sara.student")}
-            className="min-h-[44px] rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-emerald-900 hover:bg-emerald-100">
-            Demo Student (Sara)
-          </button>
-          <button type="button" onClick={() => fillDemo("ali.peer")}
-            className="min-h-[44px] rounded-lg border border-slate-200 px-3 text-slate-700 hover:bg-slate-50">
-            Demo Peer (Ali)
-          </button>
-        </div>
+        {searchParams.get("reset") === "1" && (
+          <p role="status" className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-medium text-emerald-900">
+            Password updated. Sign in with your new password.
+          </p>
+        )}
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           {error && (
@@ -135,12 +124,10 @@ function LoginFormInner() {
           </div>
 
           <div>
-            <label
-              htmlFor="login-password"
-              className="mb-1.5 block text-xs font-semibold text-slate-700"
-            >
-              Password
-            </label>
+            <div className="mb-1.5 flex items-center justify-between gap-3 text-xs font-semibold">
+              <label htmlFor="login-password" className="text-slate-700">Password</label>
+              <Link href="/forgot-password" className="text-emerald-700 hover:underline">Forgot password?</Link>
+            </div>
             <div className="relative">
               <input
               id="login-password"

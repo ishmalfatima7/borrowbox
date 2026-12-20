@@ -23,6 +23,8 @@ export default async function DashboardPage() {
       <DashboardClient
         isVerified={user.isVerifiedStudent}
         userName={user.name}
+        userImage={user.image}
+        userProgram={user.degreeProgram}
         userDepartment={user.department}
         userRollNumber={user.rollNumber}
         stats={data.stats}

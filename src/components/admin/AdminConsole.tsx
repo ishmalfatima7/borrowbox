@@ -814,7 +814,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                       <tr>
                         <th className="px-4 py-3">Account</th>
                         <th className="px-4 py-3">Email</th>
-                        <th className="px-4 py-3">Roll # / Dept</th>
+                        <th className="px-4 py-3">Roll # / Dept / Program</th>
                         <th className="px-4 py-3">UVAS Verification</th>
                         <th className="px-4 py-3 text-right">
                           Listings / Rentals
@@ -840,6 +840,7 @@ export function AdminConsole({ admin, initialData }: AdminConsoleProps) {
                             <p className="text-[11px] text-slate-500">
                               {u.department}
                             </p>
+                            {u.degreeProgram && <p className="mt-1 text-[11px] text-slate-600">{u.degreeProgram}</p>}
                           </td>
                           <td className="px-4 py-3">
                             {u.role === "admin" ? "N/A (Admin)" : u.isVerifiedStudent ? (

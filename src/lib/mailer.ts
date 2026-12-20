@@ -1,78 +1,56 @@
 import nodemailer from "nodemailer";
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+export type OtpPurpose = "verify" | "reset";
+
+function smtpCredentials() {
+  return {
+    user: process.env.SMTP_USER?.trim() ?? "",
+    pass: process.env.SMTP_APP_PASSWORD?.replace(/\s/g, "") ?? "",
+  };
 }
 
-export function isMailerConfigured(): boolean {
-  const user = process.env.SMTP_USER?.trim();
-  const pass = process.env.SMTP_PASS?.trim();
+export function isSmtpConfigured(): boolean {
+  const { user, pass } = smtpCredentials();
   return Boolean(user && pass);
 }
 
-export async function sendUvasOtpEmail(
-  toEmail: string,
-  code: string,
-  studentName: string
-): Promise<void> {
-  if (!isMailerConfigured()) {
-    throw new Error(
-      "Email service is not configured. Missing SMTP_USER or SMTP_PASS."
-    );
+// Never fall back to displaying codes on Vercel, public hosts or delivery failures.
+export function localDemo(request: Request) {
+  if (process.env.VERCEL || isSmtpConfigured()) return false;
+  const local = (host: string) => ["localhost", "127.0.0.1", "[::1]"].includes(host);
+  try {
+    const base = new URL(process.env.BETTER_AUTH_URL || "http://localhost:3000");
+    const host = new URL("http://" + request.headers.get("host"));
+    return local(base.hostname) && local(host.hostname) && local(new URL(request.url).hostname)
+      && !request.headers.has("forwarded") && !request.headers.has("x-vercel-id");
+  } catch {
+    return false;
   }
+}
 
-  const smtpUser = process.env.SMTP_USER!.trim();
-  const smtpPass = process.env.SMTP_PASS!.trim();
-
-  const transporter = nodemailer.createTransport({
-    host: "smtp.gmail.com",
-    port: 465,
-    secure: true,
-    auth: {
-      user: smtpUser,
-      pass: smtpPass,
-    },
+export async function sendOtpEmail({ to, code, purpose }: {
+  to: string; code: string; purpose: OtpPurpose;
+}) {
+  if (!isSmtpConfigured()) return;
+  if (!/^\d{6}$/.test(code)) throw new Error("Invalid code format");
+  const auth = smtpCredentials();
+  const transport = nodemailer.createTransport({
+    host: "smtp.gmail.com", port: 465, secure: true, auth,
+    connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
   });
-
-  const safeName = escapeHtml(studentName.trim() || "UVAS Student");
-  const safeCode = escapeHtml(code.trim());
-
-  const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f8fafc; padding: 32px 16px; color: #0f172a;">
-      <div style="max-width: 480px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden;">
-        <div style="background-color: #065f46; padding: 20px 24px; color: #ffffff;">
-          <h1 style="margin: 0; font-size: 18px; font-weight: 700;">BorrowBox @ UVAS</h1>
-          <p style="margin: 4px 0 0; font-size: 12px; color: #d1fae5;">Official Campus Student Verification</p>
-        </div>
-        <div style="padding: 24px;">
-          <p style="margin: 0 0 12px; font-size: 14px;">Assalam-o-Alaikum <strong>${safeName}</strong>,</p>
-          <p style="margin: 0 0 20px; font-size: 14px; line-height: 1.5; color: #334155;">
-            Use the 6-digit verification code below to verify your official <strong>@uvas.edu.pk</strong> student account on BorrowBox @ UVAS:
-          </p>
-          <div style="background-color: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px; padding: 16px; text-align: center; margin-bottom: 20px;">
-            <span style="font-size: 28px; font-weight: 800; letter-spacing: 6px; color: #065f46;">${safeCode}</span>
-          </div>
-          <p style="margin: 0 0 8px; font-size: 13px; color: #475569;">
-            <strong>Expires in 10 minutes.</strong> For your security, never share this verification code with anyone else.
-          </p>
-          <p style="margin: 16px 0 0; font-size: 12px; color: #64748b;">
-            If you did not request this code, you can safely ignore this email.
-          </p>
-        </div>
-      </div>
-    </div>
-  `;
-
-  await transporter.sendMail({
-    from: `"BorrowBox @ UVAS" <${smtpUser}>`,
-    to: toEmail,
-    subject: "Your BorrowBox @ UVAS Verification Code",
-    html,
-    text: `Assalam-o-Alaikum ${studentName}, your BorrowBox @ UVAS 6-digit verification code is ${code}. It expires in 10 minutes.`,
+  const action = purpose === "verify" ? "Verify your UVAS email" : "Reset your password";
+  await transport.sendMail({
+    from: process.env.SMTP_FROM?.trim() || { name: "BorrowBox @ UVAS", address: auth.user },
+    to, subject: action + " · BorrowBox @ UVAS",
+    text: `BorrowBox @ UVAS\n${action}\n\nYour code is ${code}. It expires in 15 minutes.\nNever share this code. If you did not request it, ignore this email.`,
+    html: `<div style="background:#f1f5f9;padding:28px 12px;font-family:Arial,sans-serif;color:#0f172a">
+      <div style="max-width:460px;margin:auto;background:white;border-radius:18px;padding:28px">
+        <strong style="color:#047857">BorrowBox @ UVAS</strong>
+        <h1 style="font-size:22px">${action}</h1>
+        <p>Enter this six-digit code in BorrowBox.</p>
+        <div style="padding:18px;text-align:center;background:#ecfdf5;border-radius:12px;font-size:30px;letter-spacing:6px;color:#065f46;font-weight:bold">${code}</div>
+        <p>Expires in <strong>15 minutes</strong>. Never share this code.</p>
+        <p style="color:#475569;font-size:13px">If you did not request this code, you can ignore this email.</p>
+      </div></div>`,
   });
 }

@@ -13,11 +13,13 @@ import {
   X,
   ChevronDown,
 } from "lucide-react";
+import { Avatar } from "./Avatar";
 import { authClient } from "@/lib/auth-client";
 
 export interface NavbarUser {
   name: string;
   department: string;
+  image: string | null;
   role?: "student" | "admin";
 }
 
@@ -71,6 +73,11 @@ export function Navbar({ user }: { user: NavbarUser | null }) {
       )}
     </>
   );
+  const editProfile = user && !admin && (
+    <Link href="/dashboard?editProfile=1" onClick={() => setAccountOpen(false)} className={ghost + " w-full"}>
+      Edit Profile
+    </Link>
+  );
   const signOut = (
     <button type="button" onClick={handleSignOut} disabled={signingOut}
       className={ghost + " w-full disabled:opacity-50"}>
@@ -104,11 +111,13 @@ export function Navbar({ user }: { user: NavbarUser | null }) {
             }}>
               <button type="button" aria-expanded={accountOpen} aria-controls="account-options"
                 onClick={() => setAccountOpen(open => !open)} className={ghost + " bg-slate-50"}>
+                <Avatar name={user.name} image={user.image} size={28} />
                 <span className="max-w-24 truncate">{user.name}</span>
                 <ChevronDown size={15} />
               </button>
               <div hidden={!accountOpen} id="account-options"
                 className="absolute right-0 top-full mt-2 w-40 rounded-xl border bg-white p-1 shadow-lg">
+                {editProfile}
                 {signOut}
               </div>
             </div>
@@ -125,8 +134,11 @@ export function Navbar({ user }: { user: NavbarUser | null }) {
         {links}
         {user && (
           <div className="flex items-center justify-between border-t pt-2">
-            <span className="truncate px-3 text-sm font-semibold">{user.name}</span>
-            <div>{signOut}</div>
+            <span className="flex min-w-0 items-center gap-2 px-3 text-sm font-semibold">
+              <Avatar name={user.name} image={user.image} size={28} />
+              <span className="truncate">{user.name}</span>
+            </span>
+            <div>{editProfile}{signOut}</div>
           </div>
         )}
       </nav>

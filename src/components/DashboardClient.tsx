@@ -1,5 +1,7 @@
 "use client";
 
+import { Avatar } from "./Avatar";
+import { ProfileEditor } from "./ProfileEditor";
 import { ConfirmAction } from "./ConfirmAction";
 import { Contact, BookingProgress, RentalActions } from "./BookingProgress";
 import { blocksRemoval, bookingRef, depositLabel, formatDay } from "@/lib/booking";
@@ -37,6 +39,8 @@ type IncomingBookingItem = DashboardData["incomingBookings"][number];
 
 interface DashboardClientProps extends DashboardData {
   userName: string;
+  userImage: string | null;
+  userProgram: string | null;
   userDepartment: string;
   userRollNumber: string;
   isVerified: boolean;
@@ -69,6 +73,8 @@ const depositBadgeMap: Record<string, string> = {
 export function DashboardClient({
   isVerified,
   userName,
+  userImage,
+  userProgram,
   userDepartment,
   userRollNumber,
   stats,
@@ -77,6 +83,7 @@ export function DashboardClient({
   myListings,
 }: DashboardClientProps) {
   const router = useRouter();
+  const [skipProfile, setSkipProfile] = useState(false);
   const [activeTab, setActiveTab] = useState<"incoming" | "rentals" | "listings">(
     incomingBookings.some((b) => ["requested", "approved", "active"].includes(b.status))
       ? "incoming"
@@ -257,26 +264,40 @@ export function DashboardClient({
           <Link href="/verify-email" className="rounded-lg bg-amber-900 px-4 py-2 font-semibold text-white">Verify email</Link>
         </div>
       )}
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
-              {userName}
-            </h1>
-            <span className="rounded-lg bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
-              {userRollNumber}
-            </span>
+      {isVerified && !skipProfile && (!userDepartment || !userProgram || !userRollNumber) && (
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
+          <div>
+            <h2 className="font-bold text-emerald-950">Complete Your Student Profile (Optional)</h2>
+            <p className="mt-1 text-sm text-emerald-900">Add your department, degree program and student card roll number.</p>
           </div>
-          {isVerified ? <VerifiedBadge department={userDepartment} /> : userDepartment}
+          <div className="flex items-center gap-4 text-sm font-semibold">
+            <button type="button" className="text-slate-600" onClick={() => setSkipProfile(true)}>Skip for now</button>
+            <Link href="/dashboard?editProfile=1" className="rounded-xl bg-emerald-700 px-4 py-3 text-white">Complete profile</Link>
+          </div>
+        </section>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="flex min-w-0 items-center gap-4">
+          <Avatar name={userName} image={userImage} size={60} />
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="break-words text-2xl font-extrabold tracking-tight text-slate-900">{userName}</h1>
+              {userRollNumber && <span className="rounded-lg bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                {userRollNumber}
+              </span>}
+            </div>
+            {isVerified ? <VerifiedBadge department={userDepartment} /> : userDepartment}
+            {userProgram && <p className="text-sm text-slate-600">{userProgram}</p>}
+          </div>
         </div>
-        <Link
-          href="/list-item"
-          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-emerald-700 px-4 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50"
-        >
-          <Plus className="h-4 w-4" />
-          List an Item
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <ProfileEditor profile={{ name: userName, department: userDepartment, degreeProgram: userProgram,
+            rollNumber: userRollNumber, image: userImage }} />
+          <Link href="/list-item"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-emerald-700 px-4 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">
+            <Plus className="h-4 w-4" /> List an Item
+          </Link>
+        </div>
       </div>
 
       {/* KPI Strip */}

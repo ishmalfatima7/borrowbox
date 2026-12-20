@@ -56,6 +56,7 @@ export interface AdminUserRow {
   email: string;
   rollNumber: string;
   department: string;
+  degreeProgram: string | null;
   role: string;
   isVerifiedStudent: boolean;
   isSuspended: boolean;
@@ -386,6 +387,7 @@ export async function getAdminOverviewData(
     email: u.email,
     rollNumber: u.rollNumber,
     department: u.department,
+    degreeProgram: u.degreeProgram,
     role: u.role,
     isVerifiedStudent: u.isVerifiedStudent,
     isSuspended: u.isSuspended,
